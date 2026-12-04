@@ -1,0 +1,21 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<h1 class="text-center text-success mt-2">THỐNG KÊ DỮ LIỆU</h1>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Bảng dữ liệu</th>
+        <th>Số bản ghi</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for name, count in stats %}
+    <tr>
+        <td>{{ name }}</td>
+        <td>{{ count }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

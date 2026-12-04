@@ -1,0 +1,84 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Chung Cư Cao Cấp{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">DANH SÁCH CĂN HỘ</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+{% if is_customer and booking_rule_error %}
+<div class="alert alert-danger mt-2">{{ booking_rule_error }}</div>
+{% elif is_customer %}
+<div class="alert alert-info mt-2">
+    Số người thuê tối đa: {{ max_tenants }}. Yêu cầu chọn căn hộ chỉ được kiểm tra,
+    không lưu vào cơ sở dữ liệu.
+</div>
+{% endif %}
+
+<form class="row g-2 mt-2 mb-3" method="get" action="/">
+    <div class="col">
+        <input class="form-control" type="text" name="kw" value="{{ keyword }}"
+               placeholder="Tìm mã căn hộ, loại phòng hoặc tình trạng">
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary" type="submit">Tìm kiếm</button>
+    </div>
+</form>
+
+{% if apartments %}
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã căn hộ</th>
+            <th>Diện tích (m²)</th>
+            <th>Loại phòng</th>
+            <th>Tình trạng</th>
+            {% if is_customer %}<th>Chọn căn hộ</th>{% endif %}
+        </tr>
+        </thead>
+        <tbody>
+        {% for apartment in apartments %}
+        <tr>
+            <td>{{ apartment.maCH }}</td>
+            <td>{{ apartment.dienTich }}</td>
+            <td>{{ apartment.loaiPhong }}</td>
+            <td>{{ apartment.tinhTrang }}</td>
+            {% if is_customer %}
+            <td>
+                {% if apartment.maCH in available_apartment_ids and not booking_rule_error %}
+                <form class="d-flex gap-2" method="post" action="{{ url_for('check_booking_view') }}">
+                    <input type="hidden" name="maCH" value="{{ apartment.maCH }}">
+                    <input class="form-control" type="number" name="soNguoi" min="1"
+                           max="{{ max_tenants }}" placeholder="Số người" required>
+                    <button class="btn btn-primary text-nowrap" type="submit">Kiểm tra</button>
+                </form>
+                {% else %}
+                <span class="text-muted">Không trống</span>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-warning mt-2">Không tìm thấy căn hộ nào.</div>
+{% endif %}
+
+{% if pages > 1 %}
+<ul class="pagination mt-2">
+    {% for page_number in range(1, pages + 1) %}
+    <li class="page-item {% if page_number == page %}active{% endif %}">
+        <a class="page-link" href="{{ url_for('index', page=page_number, kw=keyword) }}">{{ page_number }}</a>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

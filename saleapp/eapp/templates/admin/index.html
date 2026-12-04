@@ -1,0 +1,31 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<h1 class="text-center text-success mt-2">CHUNG CƯ CAO CẤP</h1>
+
+{% if current_user.is_authenticated %}
+<div class="alert alert-info mt-2">
+    Xin chào <span class="text-success">{{ current_user.tenDangNhap }}</span>!
+</div>
+<a class="btn btn-primary mb-3" href="{{ url_for('employees_view') }}">Quản lý nhân viên</a>
+<a class="btn btn-primary mb-3" href="{{ url_for('apartments_view') }}">Quản lý căn hộ</a>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Bảng dữ liệu</th>
+        <th>Số bản ghi</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for name, count in stats %}
+    <tr>
+        <td>{{ name }}</td>
+        <td>{{ count }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>Vui lòng <a href="/login">đăng nhập</a> bằng tài khoản quản trị.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Sửa căn hộ{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">SỬA CĂN HỘ</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<section class="card mt-3">
+    <div class="card-body">
+        <form method="post" action="{{ url_for('update_apartment_view', ma_ch=apartment.maCH) }}">
+            <div class="mb-3">
+                <label class="form-label" for="maCH">Mã căn hộ</label>
+                <input class="form-control" id="maCH" value="{{ apartment.maCH }}" readonly>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="dienTich">Diện tích (m²)</label>
+                <input class="form-control" id="dienTich" name="dienTich"
+                       type="number" min="0.01" step="0.01"
+                       value="{{ apartment.dienTich }}" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="loaiPhong">Loại phòng</label>
+                <input class="form-control" id="loaiPhong" name="loaiPhong"
+                       maxlength="50" value="{{ apartment.loaiPhong }}" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="tinhTrang">Tình trạng</label>
+                <select class="form-select" id="tinhTrang" name="tinhTrang" required>
+                    {% set statuses = ['Trống', 'Đang thuê', 'Bảo trì'] %}
+                    {% if apartment.tinhTrang not in statuses %}
+                    <option value="{{ apartment.tinhTrang }}" selected>{{ apartment.tinhTrang }}</option>
+                    {% endif %}
+                    {% for status in statuses %}
+                    <option value="{{ status }}" {% if apartment.tinhTrang == status %}selected{% endif %}>
+                        {{ status }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button class="btn btn-primary" type="submit">Lưu thay đổi</button>
+            <a class="btn btn-secondary" href="{{ url_for('apartments_view') }}">Hủy</a>
+        </form>
+    </div>
+</section>
+{% endblock %}

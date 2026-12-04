@@ -1,0 +1,98 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Quản lý phiếu thu{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">LẬP PHIẾU THU</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+{% if not contracts %}
+<div class="alert alert-info mt-3">Chưa có hợp đồng để lập phiếu thu.</div>
+{% elif not fee_types %}
+<div class="alert alert-warning mt-3">Chưa có loại phí. Vui lòng liên hệ chủ hộ để cấu hình đơn giá.</div>
+{% else %}
+<section class="card mt-3">
+    <div class="card-header">Điện, nước và các khoản phí</div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('create_receipt_view') }}">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="maHD">Hợp đồng</label>
+                    <select class="form-select" id="maHD" name="maHD" required>
+                        {% for contract in contracts %}
+                        <option value="{{ contract.maHD }}">
+                            {{ contract.maHD }} — căn {{ contract.can_ho.maCH }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="kyThu">Kỳ thu</label>
+                    <input class="form-control" id="kyThu" name="kyThu" type="month" required>
+                </div>
+                {% for fee in fee_types %}
+                <div class="col-md-6">
+                    <label class="form-label" for="quantity_{{ fee.maLoaiPhi }}">
+                        {{ fee.loaiPhi }} — đơn giá {{ fee.donGia }}
+                    </label>
+                    <input class="form-control" id="quantity_{{ fee.maLoaiPhi }}"
+                           name="quantity_{{ fee.maLoaiPhi }}" type="number"
+                           min="0" step="any" value="0">
+                </div>
+                {% endfor %}
+            </div>
+            <button class="btn btn-primary mt-3" type="submit">Tính và lưu phiếu thu</button>
+        </form>
+    </div>
+</section>
+{% endif %}
+
+<h2 class="h4 mt-4">Danh sách phiếu thu</h2>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã phiếu</th>
+            <th>Kỳ thu</th>
+            <th>Hợp đồng</th>
+            <th>Chi tiết</th>
+            <th>Tổng cộng</th>
+            <th>Trạng thái</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for receipt in receipts %}
+        <tr>
+            <td>{{ receipt.maPhieuThu }}</td>
+            <td>{{ receipt.kyThu }}</td>
+            <td>{{ receipt.maHD }}</td>
+            <td>
+                {% for detail in receipt.chi_tiet %}
+                {{ detail.loai_phi.loaiPhi }}: {{ detail.soLuong }} × {{ detail.loai_phi.donGia }}
+                = {{ detail.thanhTien }}<br>
+                {% endfor %}
+            </td>
+            <td>{{ receipt.tongCong }}</td>
+            <td>{{ receipt.trangThai }}</td>
+            <td>
+                {% if receipt.trangThai == 'Chờ xác nhận' %}
+                <form method="post"
+                      action="{{ url_for('confirm_receipt_payment_view', receipt_id=receipt.maPhieuThu) }}">
+                    <button class="btn btn-sm btn-success" type="submit">Xác nhận đã thanh toán</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center">Chưa có phiếu thu.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+:root {
+    --lightblue-100: #f2faff;
+    --lightblue-200: #e2f4ff;
+    --lightblue-300: #c5e9fb;
+    --lightblue-500: #69bde3;
+    --lightblue-700: #286d8d;
+}
+
+body {
+    background-color: var(--lightblue-100);
+    color: #263b49;
+}
+
+.navbar.bg-dark {
+    background-color: var(--lightblue-200) !important;
+}
+
+.lightblue-navbar {
+    background-color: var(--lightblue-200);
+}
+
+.lightblue-navbar .navbar-brand,
+.lightblue-navbar .nav-link,
+.navbar.bg-dark .navbar-brand,
+.navbar.bg-dark .nav-link {
+    color: #24566f !important;
+}
+
+.lightblue-navbar .nav-link:hover,
+.lightblue-navbar .navbar-brand:hover,
+.navbar.bg-dark .nav-link:hover,
+.navbar.bg-dark .navbar-brand:hover {
+    color: var(--lightblue-700) !important;
+}
+
+.text-success {
+    color: var(--lightblue-700) !important;
+}
+
+.btn-primary,
+.btn-success {
+    background-color: var(--lightblue-500) !important;
+    border-color: var(--lightblue-500) !important;
+    color: #fff !important;
+}
+
+.btn-primary:hover,
+.btn-success:hover {
+    background-color: #4aa7d1 !important;
+    border-color: #4aa7d1 !important;
+}
+
+.card {
+    border-color: var(--lightblue-300);
+}
+
+.card-header,
+.table thead {
+    background-color: var(--lightblue-200);
+    color: #24566f;
+}
+
+.table-striped > tbody > tr:nth-of-type(odd) {
+    background-color: #f5fbff;
+}
+
+.form-control:focus {
+    border-color: var(--lightblue-500);
+    box-shadow: 0 0 0 0.2rem rgb(105 189 227 / 25%);
+}
+
+.pagination .page-item.active .page-link {
+    background-color: var(--lightblue-500);
+    border-color: var(--lightblue-500);
+}
+
+.pagination .page-link {
+    color: var(--lightblue-700);
+}
+
+.alert-info,
+.alert-success {
+    background-color: var(--lightblue-200);
+    border-color: var(--lightblue-300);
+    color: #24566f;
+}

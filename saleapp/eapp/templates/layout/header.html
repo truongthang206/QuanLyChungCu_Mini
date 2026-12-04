@@ -1,0 +1,54 @@
+<nav class="navbar navbar-expand-sm lightblue-navbar navbar-light">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="/">Chung Cư Cao Cấp</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNavbar">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="/">Căn hộ</a>
+                </li>
+                {% if current_user.is_authenticated %}
+                <li class="nav-item">
+                    <span class="nav-link">Xin chào {{ current_user.tenDangNhap }}</span>
+                </li>
+                {% if current_user.is_employee %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('employee_contracts_view') }}">Hợp đồng</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('employee_receipts_view') }}">Phiếu thu</a>
+                </li>
+                {% endif %}
+                {% if current_user.is_customer %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('customer_receipts_view') }}">Hóa đơn</a>
+                </li>
+                {% endif %}
+                {% if current_user.is_admin %}
+                <li class="nav-item">
+                    <a class="nav-link" href="/admin">Quản trị</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('apartments_view') }}">Căn hộ</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('employees_view') }}">Nhân viên</a>
+                </li>
+                {% endif %}
+                <li class="nav-item">
+                    <a class="nav-link text-success" href="/logout">Đăng xuất</a>
+                </li>
+                {% else %}
+                <li class="nav-item">
+                    <a class="nav-link" href="/login">Đăng nhập</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="/register">Đăng ký</a>
+                </li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+</nav>

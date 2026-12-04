@@ -1,0 +1,101 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Quản lý hợp đồng{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">LẬP HỢP ĐỒNG</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+{% if rule_error %}
+<div class="alert alert-danger mt-3">{{ rule_error }}</div>
+{% elif not apartments %}
+<div class="alert alert-info mt-3">Hiện không có căn hộ trống để lập hợp đồng.</div>
+{% elif not customers %}
+<div class="alert alert-info mt-3">Chưa có khách hàng để thêm vào hợp đồng.</div>
+{% else %}
+<section class="card mt-3">
+    <div class="card-header">Thông tin hợp đồng</div>
+    <div class="card-body">
+        <p>Số người thuê tối đa: <strong>{{ max_tenants }}</strong></p>
+        <form method="post" action="{{ url_for('create_contract_view') }}">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="maCH">Căn hộ</label>
+                    <select class="form-select" id="maCH" name="maCH" required>
+                        {% for apartment in apartments %}
+                        <option value="{{ apartment.maCH }}">
+                            {{ apartment.maCH }} — {{ apartment.loaiPhong }} ({{ apartment.dienTich }} m²)
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="ngayBatDau">Ngày bắt đầu</label>
+                    <input class="form-control" id="ngayBatDau" name="ngayBatDau" type="date" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="maKH">Người thuê</label>
+                    <select class="form-select" id="maKH" name="maKH" multiple size="5" required>
+                        {% for customer in customers %}
+                        <option value="{{ customer.maKH }}">{{ customer.maKH }} — {{ customer.hoTen }}</option>
+                        {% endfor %}
+                    </select>
+                    <small class="form-text text-muted">Có thể chọn nhiều người, tối đa {{ max_tenants }}.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="thoiHanThang">Thời hạn (tháng)</label>
+                    <input class="form-control" id="thoiHanThang" name="thoiHanThang" type="number" min="1" required>
+                    <small class="form-text text-muted">Ngày kết thúc sẽ được hệ thống tự tính.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="giaThue">Giá thuê mỗi tháng</label>
+                    <input class="form-control" id="giaThue" name="giaThue" type="number" min="0.01" step="0.01" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="tienCoc">Tiền cọc</label>
+                    <input class="form-control" id="tienCoc" name="tienCoc" type="number" min="0" step="0.01" required>
+                </div>
+            </div>
+            <button class="btn btn-primary mt-3" type="submit">Tạo hợp đồng</button>
+        </form>
+    </div>
+</section>
+{% endif %}
+
+<h2 class="h4 mt-4">Danh sách hợp đồng</h2>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã hợp đồng</th>
+            <th>Căn hộ</th>
+            <th>Người thuê</th>
+            <th>Bắt đầu</th>
+            <th>Kết thúc</th>
+            <th>Giá thuê</th>
+            <th>Trạng thái</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for contract in contracts %}
+        <tr>
+            <td>{{ contract.maHD }}</td>
+            <td>{{ contract.can_ho.maCH }}</td>
+            <td>{{ contract.dsMaNguoiThue|length }}</td>
+            <td>{{ contract.ngayBatDau }}</td>
+            <td>{{ contract.ngayKetThuc }}</td>
+            <td>{{ contract.giaThue }}</td>
+            <td>{{ contract.trangThai }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center">Chưa có hợp đồng.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

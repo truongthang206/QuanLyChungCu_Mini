@@ -1,0 +1,77 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Quản lý nhân viên{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">QUẢN LÝ NHÂN VIÊN</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<section class="card mt-3">
+    <div class="card-header">Thêm nhân viên</div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('create_employee_view') }}">
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <label class="form-label" for="name">Họ tên</label>
+                    <input class="form-control" id="name" name="name" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="phone">Số điện thoại</label>
+                    <input class="form-control" id="phone" name="phone" type="tel">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="username">Tên đăng nhập</label>
+                    <input class="form-control" id="username" name="username" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="password">Mật khẩu</label>
+                    <input class="form-control" id="password" name="password" type="password" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="confirm">Xác nhận mật khẩu</label>
+                    <input class="form-control" id="confirm" name="confirm" type="password" required>
+                </div>
+            </div>
+            <button class="btn btn-success mt-3" type="submit">Tạo tài khoản nhân viên</button>
+        </form>
+    </div>
+</section>
+
+<h2 class="h4 mt-4">Danh sách nhân viên</h2>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã nhân viên</th>
+            <th>Họ tên</th>
+            <th>Số điện thoại</th>
+            <th>Tên đăng nhập</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for employee in employees %}
+        <tr>
+            <td>{{ employee.maNV }}</td>
+            <td>{{ employee.hoTen }}</td>
+            <td>{{ employee.SDT or '' }}</td>
+            <td>{{ employee.tai_khoan.tenDangNhap if employee.tai_khoan else '' }}</td>
+            <td>
+                <form method="post" action="{{ url_for('delete_employee_view', employee_id=employee.maNV) }}"
+                      onsubmit="return confirm('Xóa nhân viên này?')">
+                    <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center">Chưa có nhân viên.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

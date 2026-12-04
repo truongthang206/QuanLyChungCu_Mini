@@ -1,0 +1,60 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Hóa đơn của tôi{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">HÓA ĐƠN CỦA TÔI</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<div class="table-responsive mt-3">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã phiếu</th>
+            <th>Kỳ thu</th>
+            <th>Căn hộ</th>
+            <th>Chi tiết</th>
+            <th>Tổng cộng</th>
+            <th>Trạng thái</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for receipt in receipts %}
+        <tr>
+            <td>{{ receipt.maPhieuThu }}</td>
+            <td>{{ receipt.kyThu }}</td>
+            <td>{{ receipt.hop_dong.maCH }}</td>
+            <td>
+                {% for detail in receipt.chi_tiet %}
+                {{ detail.loai_phi.loaiPhi }}: {{ detail.soLuong }} × {{ detail.loai_phi.donGia }}
+                = {{ detail.thanhTien }}<br>
+                {% endfor %}
+            </td>
+            <td>{{ receipt.tongCong }}</td>
+            <td>{{ receipt.trangThai }}</td>
+            <td>
+                {% if receipt.trangThai == 'Chưa thanh toán' %}
+                <form method="post"
+                      action="{{ url_for('request_receipt_payment_view', receipt_id=receipt.maPhieuThu) }}">
+                    <button class="btn btn-sm btn-primary" type="submit">Thanh toán</button>
+                </form>
+                {% elif receipt.trangThai == 'Chờ xác nhận' %}
+                Chờ nhân viên xác nhận
+                {% elif receipt.trangThai == 'Đã thanh toán' %}
+                <span class="text-success">Đã thanh toán</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center">Bạn chưa có hóa đơn.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
