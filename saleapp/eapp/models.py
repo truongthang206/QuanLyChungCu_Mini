@@ -1,10 +1,11 @@
-from datetime import date
+import calendar
+from datetime import date, timedelta
 import unicodedata
 import uuid
 
 from flask_login import UserMixin
-from sqlalchemy import Column, Date, Double, ForeignKey, JSON, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Column, Date, Double, ForeignKey, String, func, or_
+from sqlalchemy.orm import relationship
 from sqlalchemy.types import TypeDecorator
 
 from eapp import app, db
@@ -20,6 +21,10 @@ def normalize_account_value(value):
 
 def generate_fee_type_id():
     return f'LP{uuid.uuid4().hex[:18].upper()}'
+
+
+def generate_rule_id():
+    return f'QD{uuid.uuid4().hex[:18].upper()}'
 
 
 class YearMonth(TypeDecorator):
@@ -121,6 +126,79 @@ class PhieuThu(db.Model):
         'ChiTietPhieuThu', back_populates='phieu_thu', cascade='all, delete-orphan'
     )
 
+    @classmethod
+    def kiemTraTonTai(cls, ma_hd, ky_thu):
+        return cls.query.filter_by(maHD=ma_hd, kyThu=ky_thu).first() is not None
+
+    @classmethod
+    def timPhieuThu(cls, contract_ids=None, receipt_id=None, trang_thai=None):
+        if receipt_id is not None:
+            return db.session.get(cls, receipt_id)
+
+        query = cls.query
+        if contract_ids is not None:
+            if not contract_ids:
+                return []
+            query = query.filter(cls.maHD.in_(contract_ids))
+        if trang_thai is not None:
+            query = query.filter_by(trangThai=trang_thai)
+        return query.order_by(
+            cls.kyThu.desc(), cls.maPhieuThu.desc()
+        ).all()
+
+    @classmethod
+    def taoPhieuThu(
+        cls, ky_thu, tong_cong, trang_thai, nhan_vien, hop_dong, chi_tiet
+    ):
+        return cls(
+            maPhieuThu=f'PT{uuid.uuid4().hex[:12].upper()}',
+            kyThu=ky_thu,
+            tongCong=tong_cong,
+            trangThai=trang_thai,
+            nhan_vien=nhan_vien,
+            hop_dong=hop_dong,
+            chi_tiet=chi_tiet
+        )
+
+    def kiemTraTrangThai(self):
+        return self.trangThai
+
+    def capNhatChoXacNhan(self, trang_thai):
+        self.trangThai = trang_thai
+
+    def capNhatDaThanhToan(self, trang_thai):
+        self.trangThai = trang_thai
+
+    def ghiNgayThu(self):
+        self.ngayThu = date.today()
+
+    @classmethod
+    def _locDoanhThuTrongThang(cls, thang):
+        try:
+            first_day = date.fromisoformat(f'{thang}-01')
+        except (TypeError, ValueError) as error:
+            raise ValueError('Tháng báo cáo phải có định dạng YYYY-MM hợp lệ.') from error
+        if first_day.strftime('%Y-%m') != thang:
+            raise ValueError('Tháng báo cáo phải có định dạng YYYY-MM hợp lệ.')
+
+        query = cls.query.filter(
+            cls.trangThai == 'Đã thanh toán',
+            cls.ngayThu >= first_day
+        )
+        if first_day.year < date.max.year or first_day.month < 12:
+            next_month_index = first_day.month % 12 + 1
+            next_month_year = first_day.year + (first_day.month // 12)
+            next_month = date(next_month_year, next_month_index, 1)
+            query = query.filter(cls.ngayThu < next_month)
+        return query
+
+    @classmethod
+    def tongDoanhThu(cls, thang):
+        total = cls._locDoanhThuTrongThang(thang).with_entities(
+            func.coalesce(func.sum(cls.tongCong), 0)
+        ).scalar()
+        return float(total or 0)
+
 
 class LoaiPhi(db.Model):
     __tablename__ = 'LoaiPhi'
@@ -130,6 +208,9 @@ class LoaiPhi(db.Model):
     donGia = Column(Double, nullable=False, default=0)
 
     chi_tiet = relationship('ChiTietPhieuThu', back_populates='loai_phi')
+
+    def layDonGia(self):
+        return float(self.donGia)
 
     def __str__(self):
         return self.loaiPhi
@@ -148,14 +229,20 @@ class ChiTietPhieuThu(db.Model):
     phieu_thu = relationship('PhieuThu', back_populates='chi_tiet')
     loai_phi = relationship('LoaiPhi', back_populates='chi_tiet')
 
+    @classmethod
+    def taoChiTiet(cls, loai_phi, so_luong, don_gia):
+        return cls(
+            loai_phi=loai_phi,
+            soLuong=so_luong,
+            thanhTien=so_luong * don_gia
+        )
+
 
 class HopDong(db.Model):
     __tablename__ = 'HopDong'
 
     maHD = Column(String(20), primary_key=True)
-    dsMaNguoiThue: Mapped[list[str]] = mapped_column(
-        JSON, nullable=False, default=list
-    )
+
     ngayBatDau = Column(Date, nullable=False)
     ngayKetThuc = Column(Date)
     giaThue = Column(Double, nullable=False, default=0)
@@ -171,6 +258,94 @@ class HopDong(db.Model):
         'ChiTietHopDong', back_populates='hop_dong', cascade='all, delete-orphan'
     )
 
+    @classmethod
+    def timHopDong(cls, ma_hd):
+        return db.session.get(cls, ma_hd)
+
+    def kiemTraKyCuoi(self, ky_thu):
+        if self.ngayKetThuc is None:
+            return False
+        return ky_thu == self.ngayKetThuc.strftime('%Y-%m')
+
+    def ketThucHopDong(self, giai_phong_can_ho=True):
+        self.trangThai = 'Đã kết thúc'
+        if giai_phong_can_ho and self.can_ho is not None:
+            self.can_ho.tinhTrang = 'Trống'
+
+    @classmethod
+    def layHDSapHetHan(cls, so_ngay=5, ngay_hien_tai=None):
+        if so_ngay < 0:
+            raise ValueError('Khoảng thời gian tìm hợp đồng không hợp lệ.')
+
+        ngay_hien_tai = ngay_hien_tai or date.today()
+        ngay_gioi_han = ngay_hien_tai + timedelta(days=so_ngay)
+        return cls.query.filter(
+            cls.ngayKetThuc.isnot(None),
+            cls.ngayKetThuc >= ngay_hien_tai,
+            cls.ngayKetThuc <= ngay_gioi_han
+        ).order_by(cls.ngayKetThuc, cls.maHD).all()
+
+    @classmethod
+    def demTinhTrangHan(cls, so_ngay=5, ngay_hien_tai=None):
+        if so_ngay < 0:
+            raise ValueError('Khoảng thời gian tìm hợp đồng không hợp lệ.')
+
+        ngay_hien_tai = ngay_hien_tai or date.today()
+        ngay_gioi_han = ngay_hien_tai + timedelta(days=so_ngay)
+        query = cls.query
+        return [
+            (
+                'Hết hạn',
+                query.filter(
+                    cls.ngayKetThuc.isnot(None),
+                    cls.ngayKetThuc < ngay_hien_tai
+                ).count()
+            ),
+            (
+                f'Sắp hết hạn ({so_ngay} ngày)',
+                query.filter(
+                    cls.ngayKetThuc >= ngay_hien_tai,
+                    cls.ngayKetThuc <= ngay_gioi_han
+                ).count()
+            ),
+            (
+                'Còn hạn',
+                query.filter(
+                    or_(
+                        cls.ngayKetThuc.is_(None),
+                        cls.ngayKetThuc > ngay_gioi_han
+                    )
+                ).count()
+            )
+        ]
+
+    @staticmethod
+    def tinhNgayKetThuc(ngay_bat_dau, thoi_han_thang):
+        month_index = ngay_bat_dau.month - 1 + thoi_han_thang
+        year = ngay_bat_dau.year + month_index // 12
+        month = month_index % 12 + 1
+        day = min(
+            ngay_bat_dau.day,
+            calendar.monthrange(year, month)[1]
+        )
+        return date(year, month, day)
+
+    @classmethod
+    def taoHopDong(
+        cls, nhan_vien, can_ho, ngay_bat_dau, thoi_han_thang,
+        gia_thue, tien_coc
+    ):
+        return cls(
+            maHD=f'HD{uuid.uuid4().hex[:12].upper()}',
+            ngayBatDau=ngay_bat_dau,
+            ngayKetThuc=cls.tinhNgayKetThuc(ngay_bat_dau, thoi_han_thang),
+            giaThue=gia_thue,
+            tienCoc=tien_coc,
+            trangThai='Đang thuê',
+            nhan_vien=nhan_vien,
+            can_ho=can_ho
+        )
+
 
 class CanHo(db.Model):
     __tablename__ = 'CanHo'
@@ -181,6 +356,18 @@ class CanHo(db.Model):
     tinhTrang = Column(String(30), nullable=False)
 
     hop_dong = relationship('HopDong', back_populates='can_ho')
+
+    def layTinhTrang(self):
+        return self.tinhTrang
+
+    def doiTinhTrang(self):
+        self.tinhTrang = 'Đang thuê'
+
+    @classmethod
+    def demTinhTrang(cls):
+        return db.session.query(
+            cls.tinhTrang, func.count(cls.maCH)
+        ).group_by(cls.tinhTrang).order_by(cls.tinhTrang).all()
 
     def __str__(self):
         return self.maCH
@@ -213,6 +400,13 @@ class ChiTietHopDong(db.Model):
     khach_hang = relationship('KhachHang', back_populates='chi_tiet_hop_dong')
     hop_dong = relationship('HopDong', back_populates='chi_tiet')
 
+    @classmethod
+    def taoChiTiet(cls, hop_dong, ds_nguoi_thue):
+        return [
+            cls(maKH=ma_kh, ngayKy=date.today(), hop_dong=hop_dong)
+            for ma_kh in ds_nguoi_thue
+        ]
+
 
 class ChuHo(db.Model):
     __tablename__ = 'ChuHo'
@@ -231,10 +425,23 @@ class ChuHo(db.Model):
 class QuyDinh(db.Model):
     __tablename__ = 'QuyDinh'
 
-    maQD = Column(String(20), primary_key=True)
+    maQD = Column(String(20), primary_key=True, default=generate_rule_id)
     key = Column(String(100), nullable=False, unique=True)
     value = Column(String(255), nullable=False)
     moTa = Column(String(255))
+
+    @classmethod
+    def laySoNguoiToiDa(cls):
+        rule = cls.query.filter_by(key='soNguoiToiDa').first()
+        if rule is None:
+            raise ValueError('Chưa cấu hình QuyDinh với key soNguoiToiDa.')
+        try:
+            maximum = int(rule.value)
+        except (TypeError, ValueError) as error:
+            raise ValueError('Quy định  phải là số nguyên dương.') from error
+        if maximum <= 0:
+            raise ValueError('Quy định soNguoiToiDa phải là số nguyên dương.')
+        return maximum
 
     def __str__(self):
         return self.key

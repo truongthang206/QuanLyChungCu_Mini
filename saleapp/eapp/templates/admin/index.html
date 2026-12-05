@@ -5,10 +5,15 @@
 
 {% if current_user.is_authenticated %}
 <div class="alert alert-info mt-2">
-    Xin chào <span class="text-success">{{ current_user.tenDangNhap }}</span>!
+    Xin chào
+    <span class="text-success">
+        {% if current_user.is_owner and current_user.chu_ho %}
+            {{ current_user.chu_ho.hoTen }}
+        {% else %}
+            {{ current_user.tenDangNhap }}
+        {% endif %}
+    </span>!
 </div>
-<a class="btn btn-primary mb-3" href="{{ url_for('employees_view') }}">Quản lý nhân viên</a>
-<a class="btn btn-primary mb-3" href="{{ url_for('apartments_view') }}">Quản lý căn hộ</a>
 <table class="table table-striped">
     <thead>
     <tr>

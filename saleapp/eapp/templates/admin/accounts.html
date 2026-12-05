@@ -1,0 +1,142 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<h1 class="text-center text-success mt-2">QUẢN LÝ TÀI KHOẢN</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<section class="card mt-3">
+    <div class="card-header">Tất cả tài khoản trong hệ thống</div>
+    <div class="table-responsive">
+        <table class="table table-striped mb-0">
+            <thead>
+            <tr>
+                <th>Mã tài khoản</th>
+                <th>Tên đăng nhập</th>
+                <th>Vai trò</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for account in accounts %}
+            <tr>
+                <td>{{ account.maTK }}</td>
+                <td>{{ account.tenDangNhap }}</td>
+                <td>{{ account.vaiTro }}</td>
+                <td>{{ 'Đang hoạt động' if account.is_active else 'Ngừng hoạt động' }}</td>
+                <td class="text-nowrap">
+                    {% if account.nhan_vien %}
+                    <details class="d-inline-block">
+                        <summary class="btn btn-primary btn-sm">Sửa</summary>
+                        <form class="mt-2 p-2 border rounded bg-light"
+                              method="post"
+                              action="{{ url_for('tai_khoan_view.suaNhanVien', employee_id=account.nhan_vien.maNV) }}">
+                            <input class="form-control form-control-sm mb-2" name="name"
+                                   aria-label="Họ tên nhân viên" placeholder="Họ tên"
+                                   value="{{ account.nhan_vien.hoTen }}" required>
+                            <input class="form-control form-control-sm mb-2" name="phone"
+                                   aria-label="Số điện thoại nhân viên" placeholder="Số điện thoại"
+                                   type="tel" value="{{ account.nhan_vien.SDT or '' }}">
+                            <input class="form-control form-control-sm mb-2" name="username"
+                                   aria-label="Tên đăng nhập nhân viên" placeholder="Tên đăng nhập"
+                                   value="{{ account.tenDangNhap }}" required>
+                            <select class="form-select form-select-sm mb-2" name="status"
+                                    aria-label="Trạng thái tài khoản" required>
+                                <option value="HoatDong" {% if account.is_active %}selected{% endif %}>
+                                    Đang hoạt động
+                                </option>
+                                <option value="NgungHoatDong" {% if not account.is_active %}selected{% endif %}>
+                                    Ngừng hoạt động
+                                </option>
+                            </select>
+                            <button class="btn btn-success btn-sm" type="submit">Lưu</button>
+                        </form>
+                    </details>
+                    <form class="d-inline" method="post"
+                          action="{{ url_for('tai_khoan_view.xoaNhanVien', employee_id=account.nhan_vien.maNV) }}"
+                          onsubmit="return confirm('Xóa nhân viên này?')">
+                        <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+                    </form>
+                    {% elif account.khach_hang %}
+                    <details class="d-inline-block">
+                        <summary class="btn btn-primary btn-sm">Sửa</summary>
+                        <form class="mt-2 p-2 border rounded bg-light"
+                              method="post"
+                              action="{{ url_for('tai_khoan_view.suaKhachHang', customer_id=account.khach_hang.maKH) }}">
+                            <input class="form-control form-control-sm mb-2" name="name"
+                                   aria-label="Họ tên khách hàng" placeholder="Họ tên"
+                                   value="{{ account.khach_hang.hoTen }}" required>
+                            <input class="form-control form-control-sm mb-2" name="phone"
+                                   aria-label="Số điện thoại khách hàng" placeholder="Số điện thoại"
+                                   type="tel" value="{{ account.khach_hang.SDT or '' }}">
+                            <input class="form-control form-control-sm mb-2" name="username"
+                                   aria-label="Tên đăng nhập khách hàng" placeholder="Tên đăng nhập"
+                                   value="{{ account.tenDangNhap }}" required>
+                            <select class="form-select form-select-sm mb-2" name="status"
+                                    aria-label="Trạng thái tài khoản" required>
+                                <option value="HoatDong" {% if account.is_active %}selected{% endif %}>
+                                    Đang hoạt động
+                                </option>
+                                <option value="NgungHoatDong" {% if not account.is_active %}selected{% endif %}>
+                                    Ngừng hoạt động
+                                </option>
+                            </select>
+                            <button class="btn btn-success btn-sm" type="submit">Lưu</button>
+                        </form>
+                    </details>
+                    <form class="d-inline" method="post"
+                          action="{{ url_for('tai_khoan_view.xoaKhachHang', customer_id=account.khach_hang.maKH) }}"
+                          onsubmit="return confirm('Xóa khách hàng này?')">
+                        <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+                    </form>
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center">Chưa có tài khoản.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card mt-4">
+    <div class="card-header">Thêm nhân viên</div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('tai_khoan_view.themNhanVien') }}">
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <label class="form-label" for="nhanVienHoTen">Họ tên</label>
+                    <input class="form-control" id="nhanVienHoTen" name="name" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="nhanVienSDT">Số điện thoại</label>
+                    <input class="form-control" id="nhanVienSDT" name="phone" type="tel">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="nhanVienTaiKhoan">Tên đăng nhập</label>
+                    <input class="form-control" id="nhanVienTaiKhoan" name="username" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="nhanVienMatKhau">Mật khẩu</label>
+                    <input class="form-control" id="nhanVienMatKhau" name="password"
+                           type="password" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="nhanVienXacNhan">Xác nhận mật khẩu</label>
+                    <input class="form-control" id="nhanVienXacNhan" name="confirm"
+                           type="password" required>
+                </div>
+            </div>
+            <button class="btn btn-success mt-3" type="submit">Thêm nhân viên</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

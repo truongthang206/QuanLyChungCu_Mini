@@ -32,10 +32,7 @@
             <div class="mb-3">
                 <label class="form-label" for="tinhTrang">Tình trạng</label>
                 <select class="form-select" id="tinhTrang" name="tinhTrang" required>
-                    {% set statuses = ['Trống', 'Đang thuê', 'Bảo trì'] %}
-                    {% if apartment.tinhTrang not in statuses %}
-                    <option value="{{ apartment.tinhTrang }}" selected>{{ apartment.tinhTrang }}</option>
-                    {% endif %}
+                    {% set statuses = ['Trống', 'Đang thuê'] %}
                     {% for status in statuses %}
                     <option value="{{ status }}" {% if apartment.tinhTrang == status %}selected{% endif %}>
                         {{ status }}

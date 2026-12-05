@@ -1,11 +1,10 @@
-import calendar
 import hashlib
 import hmac
 import math
 import uuid
 from datetime import date
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from eapp import app, db
 from eapp.models import (
     CanHo,
@@ -25,12 +24,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 
 AVAILABLE_APARTMENT_STATUSES = {'trong', 'dangtrong', 'controng', 'available', 'vacant'}
+ACTIVE_CONTRACT_STATUSES = {'dangthue', 'conhieuluc', 'active'}
 UNPAID_RECEIPT_STATUS = 'Chưa thanh toán'
 PAYMENT_PENDING_STATUS = 'Chờ xác nhận'
 PAID_RECEIPT_STATUS = 'Đã thanh toán'
 
 
-def load_apartments(kw=None, page=1):
+def layDanhSachCanHo(kw=None, page=1):
     query = CanHo.query
     if kw:
         query = query.filter(
@@ -44,7 +44,7 @@ def load_apartments(kw=None, page=1):
     return query.order_by(CanHo.maCH).slice(start, start + page_size).all()
 
 
-def count_apartments(kw=None):
+def demSoCanHo(kw=None):
     query = CanHo.query
     if kw:
         query = query.filter(
@@ -55,15 +55,15 @@ def count_apartments(kw=None):
     return query.count()
 
 
-def load_apartments_for_management():
+def layDanhSachCanHoQuanLy():
     return CanHo.query.order_by(CanHo.maCH).all()
 
 
-def get_apartment(ma_ch):
+def timCanHo(ma_ch):
     return db.session.get(CanHo, ma_ch)
 
 
-def _validate_apartment_fields(ma_ch, area, room_type, status):
+def _kiemTraThongTinCanHo(ma_ch, area, room_type, status):
     ma_ch = ma_ch.strip()
     room_type = room_type.strip()
     status = status.strip()
@@ -83,8 +83,8 @@ def _validate_apartment_fields(ma_ch, area, room_type, status):
     return ma_ch, area, room_type, status
 
 
-def create_apartment(ma_ch, area, room_type, status):
-    ma_ch, area, room_type, status = _validate_apartment_fields(
+def taoCanHo(ma_ch, area, room_type, status):
+    ma_ch, area, room_type, status = _kiemTraThongTinCanHo(
         ma_ch, area, room_type, status
     )
     if db.session.get(CanHo, ma_ch) is not None:
@@ -105,12 +105,12 @@ def create_apartment(ma_ch, area, room_type, status):
     return apartment
 
 
-def update_apartment(ma_ch, area, room_type, status):
+def capNhatCanHo(ma_ch, area, room_type, status):
     apartment = db.session.get(CanHo, ma_ch)
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
 
-    _, area, room_type, status = _validate_apartment_fields(
+    _, area, room_type, status = _kiemTraThongTinCanHo(
         ma_ch, area, room_type, status
     )
     apartment.dienTich = area
@@ -120,7 +120,7 @@ def update_apartment(ma_ch, area, room_type, status):
     return apartment
 
 
-def delete_apartment(ma_ch):
+def xoaCanHo(ma_ch):
     apartment = db.session.get(CanHo, ma_ch)
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
@@ -135,7 +135,7 @@ def delete_apartment(ma_ch):
         raise ValueError('Không thể xóa căn hộ đang được dữ liệu khác tham chiếu.') from error
 
 
-def get_available_apartments():
+def layCanHoTrong():
     return [
         apartment
         for apartment in CanHo.query.order_by(CanHo.maCH).all()
@@ -143,8 +143,8 @@ def get_available_apartments():
     ]
 
 
-def validate_booking_selection(apartment_id, tenant_count):
-    apartment = get_apartment(apartment_id)
+def kiemTraLuaChonDatCanHo(apartment_id, tenant_count):
+    apartment = timCanHo(apartment_id)
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
     if normalize_account_value(apartment.tinhTrang) not in AVAILABLE_APARTMENT_STATUSES:
@@ -157,31 +157,111 @@ def validate_booking_selection(apartment_id, tenant_count):
     if tenant_count <= 0:
         raise ValueError('Số người thuê phải là số nguyên dương.')
 
-    maximum = get_max_tenants()
+    maximum = laySoNguoiToiDa()
     if tenant_count > maximum:
         raise ValueError(f'Số người thuê không được vượt quá {maximum}.')
     return apartment
 
 
-def load_customers():
+def layDanhSachKhachHang():
     return KhachHang.query.order_by(KhachHang.hoTen).all()
 
 
-def load_contracts():
+def layDanhSachHopDong():
     return HopDong.query.order_by(HopDong.ngayBatDau.desc()).all()
 
 
-def load_fee_types():
+def layDanhSachLoaiPhi():
     return LoaiPhi.query.order_by(LoaiPhi.loaiPhi).all()
 
 
-def load_receipts():
-    return PhieuThu.query.order_by(
-        PhieuThu.kyThu.desc(), PhieuThu.maPhieuThu.desc()
-    ).all()
+def _tenLoaiPhiTrongThongBao(loai_phi):
+    ten_loai_phi = {
+        'dien': 'Điện',
+        'nuoc': 'Nước',
+        'dichvu': 'Dịch vụ',
+    }
+    return ten_loai_phi.get(
+        normalize_account_value(loai_phi),
+        loai_phi
+    )
 
 
-def _customer_contract_ids(account_id):
+def _dongBoTongCongPhieuThu(receipts):
+    updates = []
+    for receipt in receipts:
+        try:
+            rent = float(receipt.hop_dong.giaThue)
+            if not math.isfinite(rent) or rent <= 0:
+                raise ValueError
+            total = rent
+            for detail in receipt.chi_tiet:
+                amount = float(detail.thanhTien)
+                if not math.isfinite(amount) or amount < 0:
+                    raise ValueError
+                total += amount
+            previous_total = float(receipt.tongCong)
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                f'Tổng tiền của phiếu {receipt.maPhieuThu} không hợp lệ.'
+            ) from error
+
+        if not math.isfinite(total) or total < 0:
+            raise ValueError(
+                f'Tổng tiền của phiếu {receipt.maPhieuThu} không hợp lệ.'
+            )
+        if not math.isclose(previous_total, total, rel_tol=1e-12, abs_tol=1e-9):
+            updates.append((receipt, total))
+
+    for receipt, total in updates:
+        receipt.tongCong = total
+    if updates:
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            raise
+    return receipts
+
+
+def _capNhatHopDongDaThanhToanKyCuoi(receipts):
+    contracts_to_close = {}
+    for receipt in receipts:
+        contract = receipt.hop_dong
+        if (
+            normalize_account_value(receipt.trangThai)
+            == normalize_account_value(PAID_RECEIPT_STATUS)
+            and contract is not None
+            and normalize_account_value(contract.trangThai) in ACTIVE_CONTRACT_STATUSES
+            and contract.kiemTraKyCuoi(receipt.kyThu)
+        ):
+            contracts_to_close[contract.maHD] = contract
+
+    if not contracts_to_close:
+        return False
+
+    completed_contract_ids = set(contracts_to_close)
+    for contract in contracts_to_close.values():
+        has_other_active_contract = contract.can_ho is not None and any(
+            other.maHD not in completed_contract_ids
+            and normalize_account_value(other.trangThai) in ACTIVE_CONTRACT_STATUSES
+            for other in contract.can_ho.hop_dong
+        )
+        contract.ketThucHopDong(
+            giai_phong_can_ho=not has_other_active_contract
+        )
+    return True
+
+
+def layDanhSachPhieuThu():
+    receipts = PhieuThu.timPhieuThu()
+    receipts = _dongBoTongCongPhieuThu(receipts)
+    if _capNhatHopDongDaThanhToanKyCuoi(receipts):
+        db.session.commit()
+    return receipts
+
+
+def _layMaHopDongKhachHang(account_id):
     customer = KhachHang.query.filter_by(maTK=account_id).first()
     if customer is None:
         raise ValueError('Tài khoản khách hàng chưa được liên kết với hồ sơ khách hàng.')
@@ -190,29 +270,32 @@ def _customer_contract_ids(account_id):
         detail.maHD
         for detail in ChiTietHopDong.query.filter_by(maKH=customer.maKH).all()
     }
-    contract_ids.update(
-        contract.maHD
-        for contract in HopDong.query.all()
-        if customer.maKH in (contract.dsMaNguoiThue or [])
-    )
     return contract_ids
 
 
-def load_customer_receipts(account_id):
-    contract_ids = _customer_contract_ids(account_id)
+def layHopDongCuaKhachHang(account_id):
+    contract_ids = _layMaHopDongKhachHang(account_id)
     if not contract_ids:
         return []
-    return PhieuThu.query.filter(PhieuThu.maHD.in_(contract_ids)).order_by(
-        PhieuThu.kyThu.desc(), PhieuThu.maPhieuThu.desc()
-    ).all()
+    return HopDong.query.filter(
+        HopDong.maHD.in_(contract_ids)
+    ).order_by(HopDong.ngayBatDau.desc(), HopDong.maHD).all()
 
 
-def create_receipt(employee_account_id, contract_id, billing_period, quantities):
-    employee = NhanVien.query.filter_by(maTK=employee_account_id).first()
-    if employee is None:
-        raise ValueError('Tài khoản nhân viên chưa được liên kết với hồ sơ nhân viên.')
+def layDanhSach(account_id):
+    contract_ids = _layMaHopDongKhachHang(account_id)
+    if not contract_ids:
+        return []
+    receipts = PhieuThu.timPhieuThu(contract_ids=contract_ids)
+    return _dongBoTongCongPhieuThu(receipts)
 
-    contract = db.session.get(HopDong, contract_id)
+
+def layPhieuThuKhachHang(account_id):
+    return layDanhSach(account_id)
+
+
+def layThongTin(contract_id, billing_period):
+    contract = HopDong.timHopDong(contract_id)
     if contract is None:
         raise ValueError('Không tìm thấy hợp đồng.')
     try:
@@ -222,48 +305,71 @@ def create_receipt(employee_account_id, contract_id, billing_period, quantities)
     if parsed_period.strftime('%Y-%m') != billing_period:
         raise ValueError('Kỳ thu phải có định dạng YYYY-MM hợp lệ.')
 
-    if PhieuThu.query.filter_by(maHD=contract_id, kyThu=billing_period).first():
+    if PhieuThu.kiemTraTonTai(contract_id, billing_period):
         raise ValueError('Hợp đồng đã có phiếu thu cho kỳ này.')
 
-    fee_types = load_fee_types()
-    if not fee_types:
-        raise ValueError('Chưa có loại phí để lập phiếu thu.')
+    today = date.today()
+    contract_status = normalize_account_value(contract.trangThai)
+    if (
+        contract_status not in ACTIVE_CONTRACT_STATUSES
+        or contract.ngayBatDau > today
+        or (contract.ngayKetThuc is not None and contract.ngayKetThuc < today)
+    ):
+        raise ValueError('Hợp đồng đã hết hiệu lực hoặc chưa đến ngày bắt đầu.')
+    return contract
+
+
+def tinhTongCong(rent, details):
+    total = rent
+    for detail in details:
+        total += detail.thanhTien
+    if not math.isfinite(total):
+        raise ValueError('Tổng phiếu thu vượt quá giới hạn.')
+    return total
+
+
+def lapPhieuThu(employee_account_id, contract_id, billing_period, quantities):
+    contract = layThongTin(contract_id, billing_period)
+
+    employee = NhanVien.query.filter_by(maTK=employee_account_id).first()
+    if employee is None:
+        raise ValueError('Tài khoản nhân viên chưa được liên kết với hồ sơ nhân viên.')
+
+    fee_types = layDanhSachLoaiPhi()
+    try:
+        rent = float(contract.giaThue)
+    except (TypeError, ValueError) as error:
+        raise ValueError('Giá thuê của hợp đồng không hợp lệ.') from error
+    if not math.isfinite(rent) or rent <= 0:
+        raise ValueError('Giá thuê của hợp đồng phải là số dương hợp lệ.')
 
     details = []
-    total = 0.0
+    total = rent
     for fee in fee_types:
+        fee_name = _tenLoaiPhiTrongThongBao(fee.loaiPhi)
         try:
             quantity = float(quantities.get(fee.maLoaiPhi, 0) or 0)
-            unit_price = float(fee.donGia)
+            unit_price = fee.layDonGia()
         except (TypeError, ValueError) as error:
-            raise ValueError(f'Số lượng hoặc đơn giá của {fee.loaiPhi} không hợp lệ.') from error
+            raise ValueError(f'Số lượng hoặc đơn giá của {fee_name} không hợp lệ.') from error
         if not math.isfinite(quantity) or quantity < 0:
-            raise ValueError(f'Số lượng {fee.loaiPhi} phải là số không âm hợp lệ.')
+            raise ValueError(f'Số lượng {fee_name} phải là số không âm hợp lệ.')
         if not math.isfinite(unit_price) or unit_price < 0:
-            raise ValueError(f'Đơn giá {fee.loaiPhi} phải là số không âm hợp lệ.')
+            raise ValueError(f'Đơn giá {fee_name} phải là số không âm hợp lệ.')
         if quantity == 0:
             continue
 
-        amount = quantity * unit_price
-        if not math.isfinite(amount):
-            raise ValueError(f'Thành tiền của {fee.loaiPhi} vượt quá giới hạn.')
-        total += amount
-        details.append(ChiTietPhieuThu(
-            maLoaiPhi=fee.maLoaiPhi,
-            soLuong=quantity,
-            thanhTien=amount
-        ))
+        detail = ChiTietPhieuThu.taoChiTiet(fee, quantity, unit_price)
+        if not math.isfinite(detail.thanhTien):
+            raise ValueError(f'Thành tiền của {fee_name} vượt quá giới hạn.')
+        details.append(detail)
 
-    if not details:
-        raise ValueError('Vui lòng nhập số lượng cho ít nhất một loại phí.')
-    if not math.isfinite(total):
-        raise ValueError('Tổng phiếu thu vượt quá giới hạn.')
+    total = tinhTongCong(rent, details)
 
-    receipt = PhieuThu(
-        maPhieuThu=f'PT{uuid.uuid4().hex[:12].upper()}',
-        kyThu=billing_period,
-        tongCong=total,
-        trangThai=UNPAID_RECEIPT_STATUS,
+    receipt = PhieuThu.taoPhieuThu(
+        ky_thu=billing_period,
+        tong_cong=total,
+        trang_thai=UNPAID_RECEIPT_STATUS,
         nhan_vien=employee,
         hop_dong=contract,
         chi_tiet=details
@@ -277,61 +383,73 @@ def create_receipt(employee_account_id, contract_id, billing_period, quantities)
     return receipt
 
 
-def request_receipt_payment(account_id, receipt_id):
-    contract_ids = _customer_contract_ids(account_id)
-    receipt = db.session.get(PhieuThu, receipt_id)
-    if receipt is None or receipt.maHD not in contract_ids:
+def taoPhieuThu(employee_account_id, contract_id, billing_period, quantities):
+    return lapPhieuThu(employee_account_id, contract_id, billing_period, quantities)
+
+
+def thanhToan(account_id, receipt_id):
+    contract_ids = _layMaHopDongKhachHang(account_id)
+    receipt = next(
+        (
+            candidate
+            for candidate in PhieuThu.timPhieuThu(contract_ids=contract_ids)
+            if candidate.maPhieuThu == receipt_id
+        ),
+        None
+    )
+    if receipt is None:
         raise ValueError('Không tìm thấy phiếu thu của khách hàng này.')
-    if normalize_account_value(receipt.trangThai) != normalize_account_value(
+    if normalize_account_value(receipt.kiemTraTrangThai()) != normalize_account_value(
         UNPAID_RECEIPT_STATUS
     ):
         raise ValueError('Phiếu thu không ở trạng thái có thể yêu cầu thanh toán.')
 
-    receipt.trangThai = PAYMENT_PENDING_STATUS
+    receipt.capNhatChoXacNhan(PAYMENT_PENDING_STATUS)
     db.session.commit()
     return receipt
 
 
-def confirm_receipt_payment(employee_account_id, receipt_id):
-    employee = NhanVien.query.filter_by(maTK=employee_account_id).first()
-    if employee is None:
-        raise ValueError('Tài khoản nhân viên chưa được liên kết với hồ sơ nhân viên.')
-
-    receipt = db.session.get(PhieuThu, receipt_id)
-    if receipt is None:
-        raise ValueError('Không tìm thấy phiếu thu.')
-    if normalize_account_value(receipt.trangThai) != normalize_account_value(
-        PAYMENT_PENDING_STATUS
-    ):
-        raise ValueError('Phiếu thu chưa có yêu cầu thanh toán cần xác nhận.')
-
-    receipt.trangThai = PAID_RECEIPT_STATUS
-    db.session.commit()
-    return receipt
+def guiYeuCauThanhToan(account_id, receipt_id):
+    return thanhToan(account_id, receipt_id)
 
 
-def get_max_tenants():
-    rule = QuyDinh.query.filter_by(key='soNguoiToiDa').first()
-    if rule is None:
-        raise ValueError('Chưa cấu hình QuyDinh với key soNguoiToiDa.')
-    try:
-        maximum = int(rule.value)
-    except (TypeError, ValueError) as error:
-        raise ValueError('Quy định soNguoiToiDa phải là số nguyên dương.') from error
-    if maximum <= 0:
-        raise ValueError('Quy định soNguoiToiDa phải là số nguyên dương.')
-    return maximum
+class XacNhanThanhToanController:
+    def layThongTin(self, employee_account_id):
+        employee = NhanVien.query.filter_by(maTK=employee_account_id).first()
+        if employee is None:
+            raise ValueError('Tài khoản nhân viên chưa được liên kết với hồ sơ nhân viên.')
+        return layDanhSachPhieuThu()
+
+    def xacNhanThanhToan(self, employee_account_id, receipt_id):
+        employee = NhanVien.query.filter_by(maTK=employee_account_id).first()
+        if employee is None:
+            raise ValueError('Tài khoản nhân viên chưa được liên kết với hồ sơ nhân viên.')
+
+        receipt = PhieuThu.timPhieuThu(receipt_id=receipt_id)
+        if receipt is None:
+            raise ValueError('Không tìm thấy phiếu thu.')
+        if normalize_account_value(receipt.kiemTraTrangThai()) != normalize_account_value(
+            PAYMENT_PENDING_STATUS
+        ):
+            raise ValueError('Phiếu thu chưa có yêu cầu thanh toán cần xác nhận.')
+
+        receipt.capNhatDaThanhToan(PAID_RECEIPT_STATUS)
+        receipt.ghiNgayThu()
+        _capNhatHopDongDaThanhToanKyCuoi([receipt])
+        db.session.commit()
+        return receipt
 
 
-def _add_months(start_date, months):
-    month_index = start_date.month - 1 + months
-    year = start_date.year + month_index // 12
-    month = month_index % 12 + 1
-    day = min(start_date.day, calendar.monthrange(year, month)[1])
-    return date(year, month, day)
+def xacNhanThanhToan(employee_account_id, receipt_id):
+    controller = XacNhanThanhToanController()
+    return controller.xacNhanThanhToan(employee_account_id, receipt_id)
 
 
-def create_contract(
+def laySoNguoiToiDa():
+    return QuyDinh.laySoNguoiToiDa()
+
+
+def themHopDong(
     employee_account_id,
     apartment_id,
     tenant_ids,
@@ -357,11 +475,6 @@ def create_contract(
         raise ValueError('Thời hạn hợp đồng phải là số tháng nguyên dương.')
 
     try:
-        end_date = _add_months(start_date, duration_months)
-    except (OverflowError, ValueError) as error:
-        raise ValueError('Thời hạn hợp đồng vượt quá giới hạn ngày hợp lệ.') from error
-
-    try:
         rent = float(rent)
         deposit = float(deposit)
     except (TypeError, ValueError) as error:
@@ -384,10 +497,10 @@ def create_contract(
     )
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
-    if normalize_account_value(apartment.tinhTrang) not in AVAILABLE_APARTMENT_STATUSES:
+    if normalize_account_value(apartment.layTinhTrang()) not in AVAILABLE_APARTMENT_STATUSES:
         raise ValueError('Căn hộ không ở tình trạng trống.')
 
-    maximum_tenants = get_max_tenants()
+    maximum_tenants = laySoNguoiToiDa()
     if len(tenant_ids) > maximum_tenants:
         raise ValueError(f'Số người thuê không được vượt quá {maximum_tenants}.')
 
@@ -395,22 +508,19 @@ def create_contract(
     if len(customers) != len(tenant_ids):
         raise ValueError('Danh sách có mã khách hàng không tồn tại.')
 
-    contract = HopDong(
-        maHD=f'HD{uuid.uuid4().hex[:12].upper()}',
-        dsMaNguoiThue=tenant_ids,
-        ngayBatDau=start_date,
-        ngayKetThuc=end_date,
-        giaThue=rent,
-        tienCoc=deposit,
-        trangThai='Đang thuê',
-        nhan_vien=employee,
-        can_ho=apartment
-    )
-    contract.chi_tiet = [
-        ChiTietHopDong(maKH=tenant_id, ngayKy=date.today())
-        for tenant_id in tenant_ids
-    ]
-    apartment.tinhTrang = 'Đang thuê'
+    try:
+        contract = HopDong.taoHopDong(
+            nhan_vien=employee,
+            can_ho=apartment,
+            ngay_bat_dau=start_date,
+            thoi_han_thang=duration_months,
+            gia_thue=rent,
+            tien_coc=deposit
+        )
+    except (OverflowError, ValueError) as error:
+        raise ValueError('Thời hạn hợp đồng vượt quá giới hạn ngày hợp lệ.') from error
+    contract.chi_tiet = ChiTietHopDong.taoChiTiet(contract, tenant_ids)
+    apartment.doiTinhTrang()
 
     db.session.add(contract)
     try:
@@ -421,7 +531,27 @@ def create_contract(
     return contract
 
 
-def authenticate(username, password):
+def taoHopDong(
+    employee_account_id,
+    apartment_id,
+    tenant_ids,
+    start_date,
+    duration_months,
+    rent,
+    deposit
+):
+    return themHopDong(
+        employee_account_id,
+        apartment_id,
+        tenant_ids,
+        start_date,
+        duration_months,
+        rent,
+        deposit
+    )
+
+
+def xacThucTaiKhoan(username, password):
     password = password.strip()
     if not password:
         return None
@@ -449,15 +579,53 @@ def authenticate(username, password):
     return account
 
 
-def get_account_by_id(account_id):
+def timTaiKhoan(account_id):
     return db.session.get(TaiKhoan, account_id)
 
 
-def username_exists(username):
+def tenDangNhapDaTonTai(username):
     return TaiKhoan.query.filter_by(tenDangNhap=username.strip()).first() is not None
 
 
-def create_customer(name, phone, username, password):
+def _kiemTraThongTinHoSo(name, phone):
+    name = name.strip() if name else ''
+    phone = phone.strip() if phone else ''
+    if not name or len(name) > 100:
+        raise ValueError('Họ tên phải có từ 1 đến 100 ký tự.')
+    if len(phone) > 20:
+        raise ValueError('Số điện thoại không được vượt quá 20 ký tự.')
+    return name, phone or None
+
+
+def _capNhatTenDangNhapTaiKhoan(account, username):
+    if username is None:
+        return
+    username = username.strip()
+    if account is None:
+        raise ValueError('Hồ sơ chưa liên kết với tài khoản.')
+    if not username or len(username) > 50:
+        raise ValueError('Tên đăng nhập phải có từ 1 đến 50 ký tự.')
+    existing_account = TaiKhoan.query.filter(
+        TaiKhoan.tenDangNhap == username,
+        TaiKhoan.maTK != account.maTK
+    ).first()
+    if existing_account is not None:
+        raise ValueError('Tên đăng nhập đã được sử dụng.')
+    account.tenDangNhap = username
+
+
+def _capNhatTrangThaiTaiKhoan(account, status):
+    if status is None:
+        return
+    status = status.strip()
+    if status not in {'HoatDong', 'NgungHoatDong'}:
+        raise ValueError('Trạng thái tài khoản không hợp lệ.')
+    if account is None:
+        raise ValueError('Hồ sơ chưa liên kết với tài khoản.')
+    account.trangThai = status
+
+
+def taoKhachHang(name, phone, username, password):
     token = uuid.uuid4().hex[:12].upper()
     account = TaiKhoan(
         maTK=f'TK{token}',
@@ -477,32 +645,64 @@ def create_customer(name, phone, username, password):
     db.session.commit()
 
 
-def load_employees():
+def layDanhSachNhanVien():
     return NhanVien.query.order_by(NhanVien.hoTen).all()
 
 
-def create_employee(name, phone, username, password):
+def taoNhanVien(name, phone, username, password):
+    name, phone = _kiemTraThongTinHoSo(name, phone)
+    username = username.strip() if username else ''
+    password = password.strip() if password else ''
+    if not username or len(username) > 50:
+        raise ValueError('Tên đăng nhập phải có từ 1 đến 50 ký tự.')
+    if not password:
+        raise ValueError('Mật khẩu không được để trống.')
+    if tenDangNhapDaTonTai(username):
+        raise ValueError('Tên đăng nhập đã tồn tại.')
+
     token = uuid.uuid4().hex[:12].upper()
     account = TaiKhoan(
         maTK=f'TK{token}',
-        tenDangNhap=username.strip(),
-        matKhau=generate_password_hash(password.strip()),
+        tenDangNhap=username,
+        matKhau=generate_password_hash(password),
         vaiTro='NhanVien',
         trangThai='HoatDong'
     )
     employee = NhanVien(
         maNV=f'NV{token}',
-        hoTen=name.strip(),
-        SDT=phone.strip() if phone else None,
+        hoTen=name,
+        SDT=phone,
         tai_khoan=account
     )
 
     db.session.add(employee)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể tạo nhân viên; tên đăng nhập có thể đã tồn tại.') from error
     return employee
 
 
-def delete_employee(employee_id):
+def capNhatNhanVien(employee_id, name, phone, username=None, status=None):
+    employee = db.session.get(NhanVien, employee_id)
+    if employee is None:
+        raise ValueError('Không tìm thấy nhân viên.')
+
+    name, phone = _kiemTraThongTinHoSo(name, phone)
+    _capNhatTenDangNhapTaiKhoan(employee.tai_khoan, username)
+    _capNhatTrangThaiTaiKhoan(employee.tai_khoan, status)
+    employee.hoTen = name
+    employee.SDT = phone
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể cập nhật nhân viên; tên đăng nhập có thể đã tồn tại.') from error
+    return employee
+
+
+def xoaNhanVien(employee_id):
     employee = db.session.get(NhanVien, employee_id)
     if employee is None:
         raise ValueError('Không tìm thấy nhân viên.')
@@ -522,7 +722,92 @@ def delete_employee(employee_id):
     db.session.commit()
 
 
-def load_overview():
+def capNhatKhachHang(customer_id, name, phone, username=None, status=None):
+    customer = db.session.get(KhachHang, customer_id)
+    if customer is None:
+        raise ValueError('Không tìm thấy khách hàng.')
+
+    name, phone = _kiemTraThongTinHoSo(name, phone)
+    _capNhatTenDangNhapTaiKhoan(customer.tai_khoan, username)
+    _capNhatTrangThaiTaiKhoan(customer.tai_khoan, status)
+    customer.hoTen = name
+    customer.SDT = phone
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể cập nhật khách hàng; tên đăng nhập có thể đã tồn tại.') from error
+    return customer
+
+
+def xoaKhachHang(customer_id):
+    customer = db.session.get(KhachHang, customer_id)
+    if customer is None:
+        raise ValueError('Không tìm thấy khách hàng.')
+
+    if customer.chi_tiet_hop_dong:
+        raise ValueError('Không thể xóa khách hàng đã được ghi nhận trong hợp đồng.')
+
+    account = customer.tai_khoan
+    if account and (account.nhan_vien or account.chu_ho):
+        raise ValueError('Tài khoản này còn được liên kết với vai trò khác.')
+    if account:
+        customer.tai_khoan = None
+        db.session.flush()
+    db.session.delete(customer)
+    if account:
+        db.session.delete(account)
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể xóa khách hàng đang được dữ liệu khác tham chiếu.') from error
+
+
+class ThongKeController:
+    SO_NGAY_HOP_DONG_SAP_HET_HAN = 5
+
+    def layThongKeTongQuan(self, nam=None):
+        try:
+            nam = int(nam or date.today().year)
+        except (TypeError, ValueError) as error:
+            raise ValueError('Năm báo cáo phải là số nguyên hợp lệ.') from error
+        if not 1 <= nam <= 9999:
+            raise ValueError('Năm báo cáo phải từ 1 đến 9999.')
+
+        tinh_trang_can_ho = CanHo.demTinhTrang()
+        layDanhSachPhieuThu()
+        nhan_thang = [f'Tháng {so_thang}' for so_thang in range(1, 13)]
+        doanh_thu_theo_thang = [
+            PhieuThu.tongDoanhThu(f'{nam}-{so_thang:02d}')
+            for so_thang in range(1, 13)
+        ]
+        tinh_trang_hop_dong = HopDong.demTinhTrangHan(
+            self.SO_NGAY_HOP_DONG_SAP_HET_HAN
+        )
+        return {
+            'nam': nam,
+            'can_ho': {
+                'nhan': [tinh_trang for tinh_trang, _ in tinh_trang_can_ho],
+                'gia_tri': [so_luong for _, so_luong in tinh_trang_can_ho]
+            },
+            'doanh_thu': {
+                'nhan': nhan_thang,
+                'gia_tri': doanh_thu_theo_thang,
+                'tong_nam': sum(doanh_thu_theo_thang)
+            },
+            'hop_dong': {
+                'nhan': [tinh_trang for tinh_trang, _ in tinh_trang_hop_dong],
+                'gia_tri': [so_luong for _, so_luong in tinh_trang_hop_dong],
+                'so_sap_het_han': dict(tinh_trang_hop_dong).get(
+                    f'Sắp hết hạn ({self.SO_NGAY_HOP_DONG_SAP_HET_HAN} ngày)',
+                    0
+                )
+            }
+        }
+
+
+def layDuLieuTongQuan():
     return [
         ('Tài khoản', TaiKhoan.query.count()),
         ('Nhân viên', NhanVien.query.count()),

@@ -13,12 +13,11 @@
 
 {% if not contracts %}
 <div class="alert alert-info mt-3">Chưa có hợp đồng để lập phiếu thu.</div>
-{% elif not fee_types %}
-<div class="alert alert-warning mt-3">Chưa có loại phí. Vui lòng liên hệ chủ hộ để cấu hình đơn giá.</div>
 {% else %}
 <section class="card mt-3">
-    <div class="card-header">Điện, nước và các khoản phí</div>
+    <div class="card-header">Tiền thuê và các khoản phí</div>
     <div class="card-body">
+        <p>Tiền thuê được cộng tự động theo hợp đồng đã chọn.</p>
         <form method="post" action="{{ url_for('create_receipt_view') }}">
             <div class="row g-3">
                 <div class="col-md-6">
@@ -27,6 +26,7 @@
                         {% for contract in contracts %}
                         <option value="{{ contract.maHD }}">
                             {{ contract.maHD }} — căn {{ contract.can_ho.maCH }}
+                            — thuê/tháng {{ contract.giaThue }}
                         </option>
                         {% endfor %}
                     </select>
@@ -73,6 +73,7 @@
             <td>{{ receipt.kyThu }}</td>
             <td>{{ receipt.maHD }}</td>
             <td>
+                Tiền thuê tháng này: {{ receipt.hop_dong.giaThue }}<br>
                 {% for detail in receipt.chi_tiet %}
                 {{ detail.loai_phi.loaiPhi }}: {{ detail.soLuong }} × {{ detail.loai_phi.donGia }}
                 = {{ detail.thanhTien }}<br>

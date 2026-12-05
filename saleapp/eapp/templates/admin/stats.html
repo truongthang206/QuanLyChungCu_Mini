@@ -1,21 +1,131 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-<h1 class="text-center text-success mt-2">THỐNG KÊ DỮ LIỆU</h1>
-<table class="table table-striped">
-    <thead>
-    <tr>
-        <th>Bảng dữ liệu</th>
-        <th>Số bản ghi</th>
-    </tr>
-    </thead>
-    <tbody>
-    {% for name, count in stats %}
-    <tr>
-        <td>{{ name }}</td>
-        <td>{{ count }}</td>
-    </tr>
-    {% endfor %}
-    </tbody>
-</table>
+<h1 class="text-center text-success mt-2 mb-4">TỔNG QUAN THỐNG KÊ - BÁO CÁO</h1>
+
+{% if error %}
+<div class="alert alert-danger" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if duLieuThongKe %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <section class="card h-100">
+            <div class="card-body">
+                <h2 class="h4">Tình trạng thuê phòng</h2>
+                <p>
+                    Tổng số căn hộ:
+                    <strong>{{ duLieuThongKe.can_ho.gia_tri|sum }}</strong>
+                </p>
+                {% if duLieuThongKe.can_ho.gia_tri and duLieuThongKe.can_ho.gia_tri|sum > 0 %}
+                <div style="position: relative; height: 340px;">
+                    <canvas id="bieuDoTinhTrangCanHo"
+                            aria-label="Biểu đồ tròn tình trạng thuê phòng"
+                            role="img"></canvas>
+                </div>
+                {% else %}
+                <div class="alert alert-info mb-0" role="status">
+                    Chưa có dữ liệu căn hộ để vẽ biểu đồ.
+                </div>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="card h-100">
+            <div class="card-body">
+                <h2 class="h4">Thời hạn hợp đồng</h2>
+                <p>
+                    Số hợp đồng sắp hết hạn trong 5 ngày tới:
+                    <strong>{{ duLieuThongKe.hop_dong.so_sap_het_han }}</strong>
+                </p>
+                {% if duLieuThongKe.hop_dong.gia_tri and duLieuThongKe.hop_dong.gia_tri|sum > 0 %}
+                <div style="position: relative; height: 340px;">
+                    <canvas id="bieuDoTinhTrangHopDong"
+                            aria-label="Biểu đồ tròn thời hạn hợp đồng"
+                            role="img"></canvas>
+                </div>
+                {% else %}
+                <div class="alert alert-info mb-0" role="status">
+                    Chưa có dữ liệu hợp đồng để vẽ biểu đồ.
+                </div>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endif %}
+
+<form method="get" class="row g-3 align-items-end my-4">
+    <div class="col-md-4">
+        <label for="nam" class="form-label">Năm báo cáo doanh thu</label>
+        <input id="nam" name="nam" type="number" class="form-control"
+               min="1" max="9999" step="1" value="{{ nam }}" required>
+    </div>
+    <div class="col-md-3">
+        <button type="submit" class="btn btn-primary">Cập nhật tổng quan</button>
+    </div>
+</form>
+
+{% if duLieuThongKe %}
+<div class="row g-4">
+    <div class="col-12">
+        <section class="card">
+            <div class="card-body">
+                <h2 class="h4">Doanh thu theo tháng năm {{ duLieuThongKe.nam }}</h2>
+                <p class="fs-5">
+                    Tổng doanh thu năm:
+                    <strong>{{ "{:,.0f}".format(duLieuThongKe.doanh_thu.tong_nam) }} ₫</strong>
+                </p>
+                {% if duLieuThongKe.doanh_thu.gia_tri and duLieuThongKe.doanh_thu.gia_tri|sum > 0 %}
+                <div style="position: relative; height: 380px;">
+                    <canvas id="bieuDoDoanhThu"
+                            aria-label="Biểu đồ đường doanh thu theo tháng"
+                            role="img"></canvas>
+                </div>
+                {% else %}
+                <div class="alert alert-info mb-0" role="status">
+                    Chưa có doanh thu đã thanh toán trong năm này.
+                </div>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/draw.js') }}"></script>
+{% if duLieuThongKe %}
+<script>
+    {% if duLieuThongKe.can_ho.gia_tri and duLieuThongKe.can_ho.gia_tri|sum > 0 %}
+    veBieuDoTron(
+        {{ duLieuThongKe.can_ho.gia_tri|tojson }},
+        {{ duLieuThongKe.can_ho.nhan|tojson }},
+        'Tình trạng thuê phòng',
+        'căn hộ',
+        'bieuDoTinhTrangCanHo'
+    );
+    {% endif %}
+    {% if duLieuThongKe.hop_dong.gia_tri and duLieuThongKe.hop_dong.gia_tri|sum > 0 %}
+    veBieuDoTron(
+        {{ duLieuThongKe.hop_dong.gia_tri|tojson }},
+        {{ duLieuThongKe.hop_dong.nhan|tojson }},
+        'Thời hạn hợp đồng',
+        'hợp đồng',
+        'bieuDoTinhTrangHopDong'
+    );
+    {% endif %}
+    {% if duLieuThongKe.doanh_thu.gia_tri and duLieuThongKe.doanh_thu.gia_tri|sum > 0 %}
+    veBieuDoDuong(
+        {{ duLieuThongKe.doanh_thu.gia_tri|tojson }},
+        {{ duLieuThongKe.doanh_thu.nhan|tojson }},
+        {{ ('Doanh thu năm ' ~ duLieuThongKe.nam)|tojson }},
+        '₫',
+        'bieuDoDoanhThu'
+    );
+    {% endif %}
+</script>
+{% endif %}
 {% endblock %}

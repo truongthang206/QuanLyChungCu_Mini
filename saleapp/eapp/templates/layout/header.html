@@ -6,12 +6,20 @@
         </button>
         <div class="collapse navbar-collapse" id="mainNavbar">
             <ul class="navbar-nav me-auto">
+                {% if not current_user.is_authenticated or not current_user.is_owner %}
                 <li class="nav-item">
                     <a class="nav-link" href="/">Căn hộ</a>
                 </li>
+                {% endif %}
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
-                    <span class="nav-link">Xin chào {{ current_user.tenDangNhap }}</span>
+                    <span class="nav-link">Xin chào
+                        {% if current_user.is_owner and current_user.chu_ho %}
+                            {{ current_user.chu_ho.hoTen }}
+                        {% else %}
+                            {{ current_user.tenDangNhap }}
+                        {% endif %}
+                    </span>
                 </li>
                 {% if current_user.is_employee %}
                 <li class="nav-item">
@@ -23,18 +31,15 @@
                 {% endif %}
                 {% if current_user.is_customer %}
                 <li class="nav-item">
+                    <a class="nav-link" href="{{ url_for('customer_contracts_view') }}">Hợp đồng</a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link" href="{{ url_for('customer_receipts_view') }}">Hóa đơn</a>
                 </li>
                 {% endif %}
                 {% if current_user.is_admin %}
                 <li class="nav-item">
                     <a class="nav-link" href="/admin">Quản trị</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('apartments_view') }}">Căn hộ</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('employees_view') }}">Nhân viên</a>
                 </li>
                 {% endif %}
                 <li class="nav-item">

@@ -1,14 +1,20 @@
-from flask import redirect
+import math
+import uuid
+from datetime import date
+
+from flask import abort, flash, redirect, request, url_for
 from flask_admin import Admin, AdminIndexView, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
+from flask_admin.menu import MenuLink
 from flask_login import current_user, logout_user
+from wtforms.validators import ValidationError
 
 from eapp import app, db, dao
 from eapp.models import (
-    ChuHo,
-    KhachHang,
     LoaiPhi,
     QuyDinh,
+    TaiKhoan,
+    generate_fee_type_id,
 )
 
 
@@ -16,15 +22,19 @@ class MyAdminIndex(AdminIndexView):
     def is_accessible(self) -> bool:
         return current_user.is_authenticated and current_user.is_admin
 
+    def is_visible(self) -> bool:
+        return False
+
     def inaccessible_callback(self, name, **kwargs):
         return redirect('/login?next=/admin')
 
     @expose('/')
     def index(self):
-        return self.render('admin/index.html', stats=dao.load_overview())
+        return self.render('admin/index.html', stats=dao.layDuLieuTongQuan())
 
 
 admin = Admin(app=app, name='Chung Cư Cao Cấp', index_view=MyAdminIndex())
+admin.add_link(MenuLink(name='Home', url='/'))
 
 
 class AdminAuthenticated(ModelView):
@@ -32,9 +42,54 @@ class AdminAuthenticated(ModelView):
         return current_user.is_authenticated and current_user.is_admin
 
 
+def _validate_non_negative_number(form, field):
+    try:
+        value = float(field.data)
+    except (TypeError, ValueError) as error:
+        raise ValidationError('Giá trị phải là số không âm hợp lệ.') from error
+    if not math.isfinite(value) or value < 0:
+        raise ValidationError('Giá trị phải là số không âm hợp lệ.')
+
+
+def _validate_fee_rule_value(form, field):
+    fee_id = form.key.data
+    if fee_id and db.session.get(LoaiPhi, fee_id) is not None:
+        _validate_non_negative_number(form, field)
+
+
 class FeeTypeAdmin(AdminAuthenticated):
     column_list = ('maLoaiPhi', 'loaiPhi', 'donGia')
     form_columns = ('loaiPhi', 'donGia')
+    form_args = {'donGia': {'validators': [_validate_non_negative_number]}}
+
+    def on_model_change(self, form, model, is_created):
+        if not model.maLoaiPhi:
+            model.maLoaiPhi = generate_fee_type_id()
+
+        rule = QuyDinh.query.filter_by(key=model.maLoaiPhi).first()
+        if rule is None:
+            rule = QuyDinh(
+                maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
+                key=model.maLoaiPhi,
+                value=str(model.donGia)
+            )
+            db.session.add(rule)
+        else:
+            rule.value = str(model.donGia)
+
+    def on_model_delete(self, model):
+        rule = QuyDinh.query.filter_by(key=model.maLoaiPhi).first()
+        if rule is not None:
+            db.session.delete(rule)
+
+
+class RuleAdmin(AdminAuthenticated):
+    form_args = {'value': {'validators': [_validate_fee_rule_value]}}
+
+    def on_model_change(self, form, model, is_created):
+        fee = db.session.get(LoaiPhi, model.key)
+        if fee is not None:
+            fee.donGia = float(model.value)
 
 
 class BaseAdminAuthenticated(BaseView):
@@ -42,10 +97,167 @@ class BaseAdminAuthenticated(BaseView):
         return current_user.is_authenticated and current_user.is_admin
 
 
+class ApartmentManagementView(BaseAdminAuthenticated):
+    @expose('/')
+    def index(self):
+        return self.render(
+            'admin/apartments.html',
+            apartments=dao.layDanhSachCanHoQuanLy()
+        )
+
+    @expose('/them/', methods=['POST'])
+    def themCanHo(self):
+        try:
+            apartment = dao.taoCanHo(
+                ma_ch=request.form.get('maCH', ''),
+                area=request.form.get('dienTich', ''),
+                room_type=request.form.get('loaiPhong', ''),
+                status=request.form.get('tinhTrang', '')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã thêm căn hộ {apartment.maCH}.', 'success')
+        return redirect(url_for('can_ho_view.index'))
+
+    @expose('/<ma_ch>/sua/', methods=['GET', 'POST'])
+    def suaCanHo(self, ma_ch):
+        if request.method == 'GET':
+            apartment = dao.timCanHo(ma_ch)
+            if apartment is None:
+                abort(404)
+            return self.render('admin/apartment_edit.html', apartment=apartment)
+
+        try:
+            apartment = dao.capNhatCanHo(
+                ma_ch=ma_ch,
+                area=request.form.get('dienTich', ''),
+                room_type=request.form.get('loaiPhong', ''),
+                status=request.form.get('tinhTrang', '')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+            return redirect(url_for('can_ho_view.suaCanHo', ma_ch=ma_ch))
+
+        flash(f'Đã cập nhật căn hộ {apartment.maCH}.', 'success')
+        return redirect(url_for('can_ho_view.index'))
+
+    @expose('/<ma_ch>/xoa/', methods=['POST'])
+    def xoaCanHo(self, ma_ch):
+        try:
+            dao.xoaCanHo(ma_ch)
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã xóa căn hộ {ma_ch}.', 'success')
+        return redirect(url_for('can_ho_view.index'))
+
+
+class TaiKhoanAdmin(BaseAdminAuthenticated):
+    @expose('/')
+    def index(self):
+        return self.hienThiTaiKhoan()
+
+    def hienThiTaiKhoan(self):
+        return self.render(
+            'admin/accounts.html',
+            accounts=TaiKhoan.query.order_by(TaiKhoan.tenDangNhap).all()
+        )
+
+    @expose('/nhan-vien/them/', methods=['post'])
+    def themNhanVien(self):
+        try:
+            password = request.form.get('password', '')
+            confirm = request.form.get('confirm', '')
+            if password != confirm:
+                raise ValueError('Mật khẩu xác nhận không khớp.')
+            employee = dao.taoNhanVien(
+                name=request.form.get('name', ''),
+                phone=request.form.get('phone', ''),
+                username=request.form.get('username', ''),
+                password=password
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã tạo nhân viên {employee.hoTen}.', 'success')
+        return redirect(url_for('tai_khoan_view.index'))
+
+    @expose('/nhan-vien/<employee_id>/sua/', methods=['post'])
+    def suaNhanVien(self, employee_id):
+        try:
+            employee = dao.capNhatNhanVien(
+                employee_id=employee_id,
+                name=request.form.get('name', ''),
+                phone=request.form.get('phone', ''),
+                username=request.form.get('username'),
+                status=request.form.get('status')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã cập nhật nhân viên {employee.hoTen}.', 'success')
+        return redirect(url_for('tai_khoan_view.index'))
+
+    @expose('/nhan-vien/<employee_id>/xoa/', methods=['post'])
+    def xoaNhanVien(self, employee_id):
+        try:
+            dao.xoaNhanVien(employee_id)
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash('Đã xóa nhân viên và tài khoản đăng nhập.', 'success')
+        return redirect(url_for('tai_khoan_view.index'))
+
+    @expose('/khach-hang/<customer_id>/sua/', methods=['post'])
+    def suaKhachHang(self, customer_id):
+        try:
+            customer = dao.capNhatKhachHang(
+                customer_id=customer_id,
+                name=request.form.get('name', ''),
+                phone=request.form.get('phone', ''),
+                username=request.form.get('username'),
+                status=request.form.get('status')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã cập nhật khách hàng {customer.hoTen}.', 'success')
+        return redirect(url_for('tai_khoan_view.index'))
+
+    @expose('/khach-hang/<customer_id>/xoa/', methods=['post'])
+    def xoaKhachHang(self, customer_id):
+        try:
+            dao.xoaKhachHang(customer_id)
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash('Đã xóa khách hàng và tài khoản đăng nhập.', 'success')
+        return redirect(url_for('tai_khoan_view.index'))
+
+
 class StatsView(BaseAdminAuthenticated):
     @expose('/')
     def index(self):
-        return self.render('admin/stats.html', stats=dao.load_overview())
+        return self.chonNam()
+
+    def chonNam(self):
+        nam = request.args.get('nam', str(date.today().year))
+        error = None
+        try:
+            du_lieu_thong_ke = dao.ThongKeController().layThongKeTongQuan(nam)
+        except ValueError as exception:
+            error = str(exception)
+            du_lieu_thong_ke = None
+        return self.hienThiBaoCao(du_lieu_thong_ke, nam, error)
+
+    def hienThiBaoCao(self, du_lieu_thong_ke, nam, error=None):
+        return self.render(
+            'admin/stats.html',
+            duLieuThongKe=du_lieu_thong_ke,
+            nam=nam,
+            error=error
+        )
 
 
 class LogoutView(BaseAdminAuthenticated):
@@ -55,13 +267,17 @@ class LogoutView(BaseAdminAuthenticated):
         return redirect('/login')
 
 
-for model in (
-    KhachHang,
-    ChuHo,
-    QuyDinh,
-):
-    admin.add_view(AdminAuthenticated(model, db.session))
-
+admin.add_view(RuleAdmin(QuyDinh, db.session))
 admin.add_view(FeeTypeAdmin(LoaiPhi, db.session, name='Loại phí'))
+admin.add_view(ApartmentManagementView(
+    name='Căn Hộ',
+    endpoint='can_ho_view',
+    url='can-ho'
+))
+admin.add_view(TaiKhoanAdmin(
+    name='Tài khoản',
+    endpoint='tai_khoan_view',
+    url='tai-khoan'
+))
 admin.add_view(StatsView(name='Thống kê'))
 admin.add_view(LogoutView(name='Đăng xuất'))

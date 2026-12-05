@@ -86,7 +86,13 @@
         <tr>
             <td>{{ contract.maHD }}</td>
             <td>{{ contract.can_ho.maCH }}</td>
-            <td>{{ contract.dsMaNguoiThue|length }}</td>
+            <td>
+                {% for chi_tiet in contract.chi_tiet %}
+                    {{ chi_tiet.khach_hang.hoTen }}{% if not loop.last %}, {% endif %}
+                {% else %}
+                    <span class="text-muted">Chưa có người thuê.</span>
+                {% endfor %}
+            </td>
             <td>{{ contract.ngayBatDau }}</td>
             <td>{{ contract.ngayKetThuc }}</td>
             <td>{{ contract.giaThue }}</td>
