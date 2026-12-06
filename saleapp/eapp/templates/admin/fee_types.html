@@ -19,11 +19,6 @@
                     <input class="form-control" id="loaiPhi" name="loaiPhi"
                            maxlength="100" required>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label" for="donGia">Đơn giá</label>
-                    <input class="form-control" id="donGia" name="donGia"
-                           type="number" min="0" step="0.01" required>
-                </div>
             </div>
             <button class="btn btn-primary mt-3" type="submit">Thêm loại phí</button>
         </form>
@@ -46,7 +41,12 @@
         <tr>
             <td>{{ fee.maLoaiPhi }}</td>
             <td>{{ fee.loaiPhi }}</td>
-            <td>{{ fee.donGia }}</td>
+            <td>
+                {{ fee_prices.get(fee.maLoaiPhi, 'Chưa cấu hình') }}
+                {% if fee.maLoaiPhi in fee_price_errors %}
+                <span class="text-danger">{{ fee_price_errors[fee.maLoaiPhi] }}</span>
+                {% endif %}
+            </td>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary"
                    href="{{ url_for('loai_phi_view.suaLoaiPhi', ma_loai_phi=fee.maLoaiPhi) }}">Sửa</a>

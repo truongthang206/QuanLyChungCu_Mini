@@ -2,7 +2,9 @@ import hashlib
 import hmac
 import math
 import uuid
+from dataclasses import dataclass
 from datetime import date
+from threading import RLock
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from eapp import app, db
@@ -18,7 +20,6 @@ from eapp.models import (
     PhieuThu,
     QuyDinh,
     TaiKhoan,
-    YeuCauThue,
     normalize_account_value,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -29,6 +30,20 @@ ACTIVE_CONTRACT_STATUSES = {'dangthue', 'conhieuluc', 'active'}
 UNPAID_RECEIPT_STATUS = 'Chưa thanh toán'
 PAYMENT_PENDING_STATUS = 'Chờ xác nhận'
 PAID_RECEIPT_STATUS = 'Đã thanh toán'
+
+_yeu_cau_thue_tam = {}
+_yeu_cau_thue_lock = RLock()
+
+
+@dataclass
+class YeuCauThueTam:
+    maYC: str
+    maKH: str
+    maCH: str
+    soNguoi: int
+    ngayYeuCau: date
+    trangThai: str
+    tenKhachHang: str
 
 
 def layDanhSachCanHo(kw=None, page=1):
@@ -170,49 +185,51 @@ def guiYeuCauThue(account_id, apartment_id, tenant_count):
         raise ValueError('Tài khoản khách hàng chưa được liên kết với hồ sơ khách hàng.')
 
     apartment = kiemTraLuaChonDatCanHo(apartment_id, tenant_count)
-    try:
-        tenant_count = int(tenant_count)
-    except (TypeError, ValueError) as error:
-        raise ValueError('Số người thuê phải là số nguyên dương.') from error
-
-    existing = YeuCauThue.query.filter(
-        YeuCauThue.maKH == customer.maKH,
-        YeuCauThue.maCH == apartment.maCH,
-        YeuCauThue.trangThai == 'Chờ tiếp nhận'
-    ).first()
-    if existing is not None:
-        raise ValueError('Bạn đã gửi yêu cầu thuê căn hộ này và đang chờ nhân viên tiếp nhận.')
-
-    apartment.tinhTrang = 'Đang thuê'
-    request = YeuCauThue(
+    tenant_count = int(tenant_count)
+    rental_request = YeuCauThueTam(
         maYC=f'YC{uuid.uuid4().hex[:12].upper()}',
         maKH=customer.maKH,
         maCH=apartment.maCH,
         soNguoi=tenant_count,
-        trangThai='Chờ tiếp nhận'
+        ngayYeuCau=date.today(),
+        trangThai='Chờ tiếp nhận',
+        tenKhachHang=customer.hoTen
     )
-    db.session.add(request)
-    try:
-        db.session.commit()
-    except IntegrityError as error:
-        db.session.rollback()
-        raise ValueError('Không thể gửi yêu cầu thuê căn hộ.') from error
-    return request
+
+    with _yeu_cau_thue_lock:
+        if any(
+            request.maKH == customer.maKH
+            and request.maCH == apartment.maCH
+            and request.trangThai == 'Chờ tiếp nhận'
+            for request in _yeu_cau_thue_tam.values()
+        ):
+            raise ValueError(
+                'Bạn đã gửi yêu cầu thuê căn hộ này và đang chờ nhân viên tiếp nhận.'
+            )
+        _yeu_cau_thue_tam[rental_request.maYC] = rental_request
+
+    return rental_request
 
 
 def layDanhSachYeuCauThue():
-    return YeuCauThue.query.filter_by(trangThai='Chờ tiếp nhận').order_by(
-        YeuCauThue.ngayYeuCau.desc(), YeuCauThue.maYC.desc()
-    ).all()
+    with _yeu_cau_thue_lock:
+        requests = [
+            request for request in _yeu_cau_thue_tam.values()
+            if request.trangThai == 'Chờ tiếp nhận'
+        ]
+    return sorted(
+        requests,
+        key=lambda request: (request.ngayYeuCau, request.maYC),
+        reverse=True
+    )
 
 
 def tuChoiYeuCauThue(request_id):
-    rental_request = db.session.get(YeuCauThue, request_id)
-    if rental_request is None or rental_request.trangThai != 'Chờ tiếp nhận':
-        raise ValueError('Không tìm thấy yêu cầu thuê đang chờ tiếp nhận.')
-    rental_request.trangThai = 'Đã từ chối'
-    rental_request.can_ho.tinhTrang = 'Trống'
-    db.session.commit()
+    with _yeu_cau_thue_lock:
+        rental_request = _yeu_cau_thue_tam.get(request_id)
+        if rental_request is None or rental_request.trangThai != 'Chờ tiếp nhận':
+            raise ValueError('Không tìm thấy yêu cầu thuê đang chờ tiếp nhận.')
+        rental_request.trangThai = 'Đã từ chối'
 
 
 def tiepNhanYeuCauThue(
@@ -223,32 +240,44 @@ def tiepNhanYeuCauThue(
     rent,
     deposit
 ):
-    rental_request = db.session.get(YeuCauThue, request_id)
-    if rental_request is None or rental_request.trangThai != 'Chờ tiếp nhận':
-        raise ValueError('Không tìm thấy yêu cầu thuê đang chờ tiếp nhận.')
+    with _yeu_cau_thue_lock:
+        rental_request = _yeu_cau_thue_tam.get(request_id)
+        if rental_request is None or rental_request.trangThai != 'Chờ tiếp nhận':
+            raise ValueError('Không tìm thấy yêu cầu thuê đang chờ tiếp nhận.')
 
-    rental_request.can_ho.tinhTrang = 'Trống'
-    contract = themHopDong(
-        employee_account_id=employee_account_id,
-        apartment_id=rental_request.maCH,
-        tenant_ids=[rental_request.maKH],
-        start_date=start_date,
-        duration_months=duration_months,
-        rent=rent,
-        deposit=deposit
-    )
-    rental_request.trangThai = 'Đã tiếp nhận'
-    db.session.commit()
-    return contract
+        contract = themHopDong(
+            employee_account_id=employee_account_id,
+            apartment_id=rental_request.maCH,
+            tenant_ids=[rental_request.maKH],
+            start_date=start_date,
+            duration_months=duration_months,
+            rent=rent,
+            deposit=deposit
+        )
+        rental_request.trangThai = 'Đã tiếp nhận'
+        for other_request in _yeu_cau_thue_tam.values():
+            if (
+                other_request.maCH == rental_request.maCH
+                and other_request.trangThai == 'Chờ tiếp nhận'
+            ):
+                other_request.trangThai = 'Căn hộ đã được cho thuê'
+        return contract
 
 
 def layYeuCauThueCuaKhachHang(account_id):
     customer = KhachHang.query.filter_by(maTK=account_id).first()
     if customer is None:
         raise ValueError('Tài khoản khách hàng chưa được liên kết với hồ sơ khách hàng.')
-    return YeuCauThue.query.filter_by(maKH=customer.maKH).order_by(
-        YeuCauThue.ngayYeuCau.desc(), YeuCauThue.maYC.desc()
-    ).all()
+    with _yeu_cau_thue_lock:
+        requests = [
+            request for request in _yeu_cau_thue_tam.values()
+            if request.maKH == customer.maKH
+        ]
+    return sorted(
+        requests,
+        key=lambda request: (request.ngayYeuCau, request.maYC),
+        reverse=True
+    )
 
 
 def layDanhSachKhachHang():
@@ -263,30 +292,44 @@ def layDanhSachLoaiPhi():
     return LoaiPhi.query.order_by(LoaiPhi.loaiPhi).all()
 
 
+def layDonGiaLoaiPhi(fee):
+    rule = QuyDinh.query.filter_by(key=fee.maLoaiPhi).first()
+    if rule is None:
+        raise ValueError(
+            f'Chưa cấu hình Quy Định đơn giá cho loại phí {fee.loaiPhi}.'
+        )
+    try:
+        price = float(rule.value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f'Đơn giá trong Quy Định của loại phí {fee.loaiPhi} không hợp lệ.'
+        ) from error
+    if not math.isfinite(price) or price < 0:
+        raise ValueError(
+            f'Đơn giá trong Quy Định của loại phí {fee.loaiPhi} không hợp lệ.'
+        )
+    return price
+
+
 def timLoaiPhi(ma_loai_phi):
     return db.session.get(LoaiPhi, ma_loai_phi)
 
 
-def taoLoaiPhi(name, price):
+def taoLoaiPhi(name):
     name = (name or '').strip()
-    try:
-        price = float(price)
-    except (TypeError, ValueError) as error:
-        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.') from error
     if not name:
         raise ValueError('Tên loại phí không được để trống.')
-    if not math.isfinite(price) or price < 0:
-        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.')
 
     fee = LoaiPhi(
         maLoaiPhi=f'LP{uuid.uuid4().hex[:18].upper()}',
         loaiPhi=name,
-        donGia=price
+        donGia=0
     )
     rule = QuyDinh(
         maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
         key=fee.maLoaiPhi,
-        value=str(price)
+        value='0',
+        moTa=f'Đơn giá loại phí {name}'
     )
     db.session.add_all((fee, rule))
     try:
@@ -297,32 +340,24 @@ def taoLoaiPhi(name, price):
     return fee
 
 
-def capNhatLoaiPhi(ma_loai_phi, name, price):
+def capNhatLoaiPhi(ma_loai_phi, name):
     fee = db.session.get(LoaiPhi, ma_loai_phi)
     if fee is None:
         raise ValueError('Không tìm thấy loại phí.')
 
     name = (name or '').strip()
-    try:
-        price = float(price)
-    except (TypeError, ValueError) as error:
-        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.') from error
     if not name:
         raise ValueError('Tên loại phí không được để trống.')
-    if not math.isfinite(price) or price < 0:
-        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.')
 
     fee.loaiPhi = name
-    fee.donGia = price
     rule = QuyDinh.query.filter_by(key=fee.maLoaiPhi).first()
     if rule is None:
         db.session.add(QuyDinh(
             maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
             key=fee.maLoaiPhi,
-            value=str(price)
+            value=str(fee.donGia),
+            moTa=f'Đơn giá loại phí {name}'
         ))
-    else:
-        rule.value = str(price)
 
     try:
         db.session.commit()
@@ -330,6 +365,20 @@ def capNhatLoaiPhi(ma_loai_phi, name, price):
         db.session.rollback()
         raise ValueError('Không thể cập nhật loại phí.') from error
     return fee
+
+
+def _kiemTraGiaTriDonGia(value, fee_name):
+    try:
+        price = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f'Đơn giá của loại phí {fee_name} phải là số không âm hợp lệ.'
+        ) from error
+    if not math.isfinite(price) or price < 0:
+        raise ValueError(
+            f'Đơn giá của loại phí {fee_name} phải là số không âm hợp lệ.'
+        )
+    return price
 
 
 def xoaLoaiPhi(ma_loai_phi):
@@ -524,15 +573,17 @@ def lapPhieuThu(employee_account_id, contract_id, billing_period, quantities):
         fee_name = _tenLoaiPhiTrongThongBao(fee.loaiPhi)
         try:
             quantity = float(quantities.get(fee.maLoaiPhi, 0) or 0)
-            unit_price = fee.layDonGia()
         except (TypeError, ValueError) as error:
-            raise ValueError(f'Số lượng hoặc đơn giá của {fee_name} không hợp lệ.') from error
+            raise ValueError(f'Số lượng {fee_name} không hợp lệ.') from error
         if not math.isfinite(quantity) or quantity < 0:
             raise ValueError(f'Số lượng {fee_name} phải là số không âm hợp lệ.')
-        if not math.isfinite(unit_price) or unit_price < 0:
-            raise ValueError(f'Đơn giá {fee_name} phải là số không âm hợp lệ.')
         if quantity == 0:
             continue
+
+        try:
+            unit_price = layDonGiaLoaiPhi(fee)
+        except ValueError as error:
+            raise ValueError(f'Không thể tính {fee_name}: {error}') from error
 
         detail = ChiTietPhieuThu.taoChiTiet(fee, quantity, unit_price)
         if not math.isfinite(detail.thanhTien):
@@ -588,7 +639,7 @@ def guiYeuCauThanhToan(account_id, receipt_id):
     return thanhToan(account_id, receipt_id)
 
 
-class XacNhanThanhToanController:
+class BoDieuKhienXacNhanThanhToan:
     def layThongTin(self, employee_account_id):
         employee = NhanVien.query.filter_by(maTK=employee_account_id).first()
         if employee is None:
@@ -616,7 +667,7 @@ class XacNhanThanhToanController:
 
 
 def xacNhanThanhToan(employee_account_id, receipt_id):
-    controller = XacNhanThanhToanController()
+    controller = BoDieuKhienXacNhanThanhToan()
     return controller.xacNhanThanhToan(employee_account_id, receipt_id)
 
 
@@ -643,6 +694,10 @@ def taoQuyDinh(key, value, mo_ta):
     if QuyDinh.query.filter_by(key=key).first() is not None:
         raise ValueError('Tên quy định đã tồn tại.')
 
+    fee = db.session.get(LoaiPhi, key)
+    if fee is not None:
+        value = str(_kiemTraGiaTriDonGia(value, fee.loaiPhi))
+
     rule = QuyDinh(
         maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
         key=key,
@@ -650,6 +705,8 @@ def taoQuyDinh(key, value, mo_ta):
         moTa=mo_ta or None
     )
     db.session.add(rule)
+    if fee is not None:
+        fee.donGia = float(value)
     try:
         db.session.commit()
     except IntegrityError as error:
@@ -674,9 +731,20 @@ def capNhatQuyDinh(ma_qd, key, value, mo_ta):
     if existing is not None and existing.maQD != ma_qd:
         raise ValueError('Tên quy định đã tồn tại.')
 
+    linked_fee = db.session.get(LoaiPhi, rule.key)
+    if linked_fee is not None and key != rule.key:
+        raise ValueError(
+            'Không thể đổi tên quy định đang được dùng làm đơn giá loại phí.'
+        )
+    fee = db.session.get(LoaiPhi, key)
+    if fee is not None:
+        value = str(_kiemTraGiaTriDonGia(value, fee.loaiPhi))
+
     rule.key = key
     rule.value = value
     rule.moTa = mo_ta or None
+    if fee is not None:
+        fee.donGia = float(value)
     try:
         db.session.commit()
     except IntegrityError as error:
@@ -689,6 +757,10 @@ def xoaQuyDinh(ma_qd):
     rule = db.session.get(QuyDinh, ma_qd)
     if rule is None:
         raise ValueError('Không tìm thấy quy định.')
+    if db.session.get(LoaiPhi, rule.key) is not None:
+        raise ValueError(
+            'Không thể xóa quy định đơn giá của loại phí; hãy xóa loại phí trước.'
+        )
     db.session.delete(rule)
     try:
         db.session.commit()
@@ -1012,9 +1084,7 @@ def xoaKhachHang(customer_id):
         raise ValueError('Không thể xóa khách hàng đang được dữ liệu khác tham chiếu.') from error
 
 
-class ThongKeController:
-    SO_NGAY_HOP_DONG_SAP_HET_HAN = 5
-
+class BoDieuKhienThongKe:
     def layThongKeTongQuan(self, nam=None):
         try:
             nam = int(nam or date.today().year)
@@ -1030,9 +1100,7 @@ class ThongKeController:
             PhieuThu.tongDoanhThu(f'{nam}-{so_thang:02d}')
             for so_thang in range(1, 13)
         ]
-        tinh_trang_hop_dong = HopDong.demTinhTrangHan(
-            self.SO_NGAY_HOP_DONG_SAP_HET_HAN
-        )
+        tinh_trang_hop_dong = HopDong.demTinhTrangHan()
         return {
             'nam': nam,
             'can_ho': {
@@ -1046,11 +1114,7 @@ class ThongKeController:
             },
             'hop_dong': {
                 'nhan': [tinh_trang for tinh_trang, _ in tinh_trang_hop_dong],
-                'gia_tri': [so_luong for _, so_luong in tinh_trang_hop_dong],
-                'so_sap_het_han': dict(tinh_trang_hop_dong).get(
-                    f'Sắp hết hạn ({self.SO_NGAY_HOP_DONG_SAP_HET_HAN} ngày)',
-                    0
-                )
+                'gia_tri': [so_luong for _, so_luong in tinh_trang_hop_dong]
             }
         }
 

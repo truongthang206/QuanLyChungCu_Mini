@@ -27,7 +27,7 @@ def generate_rule_id():
     return f'QD{uuid.uuid4().hex[:18].upper()}'
 
 
-class YearMonth(TypeDecorator):
+class KieuNamThang(TypeDecorator):
     impl = String(7)
     cache_ok = True
 
@@ -113,7 +113,7 @@ class PhieuThu(db.Model):
     __tablename__ = 'PhieuThu'
 
     maPhieuThu = Column(String(20), primary_key=True)
-    kyThu = Column(YearMonth, nullable=False)
+    kyThu = Column(KieuNamThang, nullable=False)
     tongCong = Column(Double, nullable=False, default=0)
     trangThai = Column(String(30), nullable=False)
     ngayThu = Column(Date, default=date.today)
@@ -286,35 +286,24 @@ class HopDong(db.Model):
         ).order_by(cls.ngayKetThuc, cls.maHD).all()
 
     @classmethod
-    def demTinhTrangHan(cls, so_ngay=5, ngay_hien_tai=None):
-        if so_ngay < 0:
-            raise ValueError('Khoảng thời gian tìm hợp đồng không hợp lệ.')
-
+    def demTinhTrangHan(cls, ngay_hien_tai=None):
         ngay_hien_tai = ngay_hien_tai or date.today()
-        ngay_gioi_han = ngay_hien_tai + timedelta(days=so_ngay)
         query = cls.query
         return [
-            (
-                'Hết hạn',
-                query.filter(
-                    cls.ngayKetThuc.isnot(None),
-                    cls.ngayKetThuc < ngay_hien_tai
-                ).count()
-            ),
-            (
-                f'Sắp hết hạn ({so_ngay} ngày)',
-                query.filter(
-                    cls.ngayKetThuc >= ngay_hien_tai,
-                    cls.ngayKetThuc <= ngay_gioi_han
-                ).count()
-            ),
             (
                 'Còn hạn',
                 query.filter(
                     or_(
                         cls.ngayKetThuc.is_(None),
-                        cls.ngayKetThuc > ngay_gioi_han
+                        cls.ngayKetThuc >= ngay_hien_tai
                     )
+                ).count()
+            ),
+            (
+                'Hết hạn',
+                query.filter(
+                    cls.ngayKetThuc.isnot(None),
+                    cls.ngayKetThuc < ngay_hien_tai
                 ).count()
             )
         ]
@@ -420,20 +409,6 @@ class ChuHo(db.Model):
 
     def __str__(self):
         return self.hoTen
-
-
-class YeuCauThue(db.Model):
-    __tablename__ = 'YeuCauThue'
-
-    maYC = Column(String(20), primary_key=True)
-    maKH = Column(String(20), ForeignKey('KhachHang.maKH'), nullable=False)
-    maCH = Column(String(20), ForeignKey('CanHo.maCH'), nullable=False)
-    soNguoi = Column(Double, nullable=False)
-    ngayYeuCau = Column(Date, nullable=False, default=date.today)
-    trangThai = Column(String(30), nullable=False, default='Chờ tiếp nhận')
-
-    khach_hang = relationship('KhachHang')
-    can_ho = relationship('CanHo')
 
 
 class QuyDinh(db.Model):

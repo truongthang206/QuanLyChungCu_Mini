@@ -144,11 +144,7 @@ def check_booking_view():
     except ValueError as error:
         flash(str(error), 'error')
     else:
-        flash(
-            f'Đã gửi yêu cầu thuê căn hộ {rental_request.maCH}. '
-            'Vui lòng chờ nhân viên tiếp nhận.',
-            'success'
-        )
+        flash(f'Đã gửi yêu cầu thuê căn hộ {rental_request.maCH}.', 'success')
     return redirect(url_for('index'))
 
 
@@ -364,15 +360,26 @@ def tuChoiYeuCau(request_id):
 @employee_required
 def chonPhieuThu():
     try:
-        receipts = dao.XacNhanThanhToanController().layThongTin(current_user.maTK)
+        receipts = dao.BoDieuKhienXacNhanThanhToan().layThongTin(current_user.maTK)
     except ValueError as error:
         flash(str(error), 'error')
         receipts = []
 
+    fee_types = dao.layDanhSachLoaiPhi()
+    fee_prices = {}
+    fee_price_errors = {}
+    for fee in fee_types:
+        try:
+            fee_prices[fee.maLoaiPhi] = dao.layDonGiaLoaiPhi(fee)
+        except ValueError as error:
+            fee_price_errors[fee.maLoaiPhi] = str(error)
+
     return render_template(
         'employee/receipts.html',
         contracts=dao.layDanhSachHopDong(),
-        fee_types=dao.layDanhSachLoaiPhi(),
+        fee_types=fee_types,
+        fee_prices=fee_prices,
+        fee_price_errors=fee_price_errors,
         receipts=receipts
     )
 
@@ -411,7 +418,7 @@ def nhapChiSo():
 @employee_required
 def xacNhanClick(receipt_id):
     try:
-        receipt = dao.XacNhanThanhToanController().xacNhanThanhToan(
+        receipt = dao.BoDieuKhienXacNhanThanhToan().xacNhanThanhToan(
             current_user.maTK, receipt_id
         )
     except ValueError as error:

@@ -11,7 +11,7 @@
 </div>
 {% endfor %}
 
-<h2 class="h4 mt-3">Yêu cầu thuê đang gửi</h2>
+<h2 class="h4 mt-3">Yêu cầu thuê của tôi</h2>
 <div class="table-responsive mt-2">
     <table class="table table-striped">
         <thead>
@@ -28,7 +28,7 @@
         <tr>
             <td>{{ request.maYC }}</td>
             <td>{{ request.maCH }}</td>
-            <td>{{ request.soNguoi | int }}</td>
+            <td>{{ request.soNguoi }}</td>
             <td>{{ request.ngayYeuCau }}</td>
             <td>{{ request.trangThai }}</td>
         </tr>

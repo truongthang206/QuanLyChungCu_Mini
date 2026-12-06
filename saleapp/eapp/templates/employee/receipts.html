@@ -38,8 +38,12 @@
                 {% for fee in fee_types %}
                 <div class="col-md-6">
                     <label class="form-label" for="quantity_{{ fee.maLoaiPhi }}">
-                        {{ fee.loaiPhi }} — đơn giá {{ fee.donGia }}
+                        {{ fee.loaiPhi }} — đơn giá
+                        {{ fee_prices.get(fee.maLoaiPhi, 'Chưa cấu hình') }}
                     </label>
+                    {% if fee.maLoaiPhi in fee_price_errors %}
+                    <small class="text-danger">{{ fee_price_errors[fee.maLoaiPhi] }}</small>
+                    {% endif %}
                     <input class="form-control" id="quantity_{{ fee.maLoaiPhi }}"
                            name="quantity_{{ fee.maLoaiPhi }}" type="number"
                            min="0" step="any" value="0">

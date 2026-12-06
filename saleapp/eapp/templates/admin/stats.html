@@ -36,10 +36,6 @@
         <section class="card h-100">
             <div class="card-body">
                 <h2 class="h4">Thời hạn hợp đồng</h2>
-                <p>
-                    Số hợp đồng sắp hết hạn trong 5 ngày tới:
-                    <strong>{{ duLieuThongKe.hop_dong.so_sap_het_han }}</strong>
-                </p>
                 {% if duLieuThongKe.hop_dong.gia_tri and duLieuThongKe.hop_dong.gia_tri|sum > 0 %}
                 <div style="position: relative; height: 340px;">
                     <canvas id="bieuDoTinhTrangHopDong"

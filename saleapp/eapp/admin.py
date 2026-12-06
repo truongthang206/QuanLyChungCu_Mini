@@ -18,7 +18,7 @@ from eapp.models import (
 )
 
 
-class MyAdminIndex(AdminIndexView):
+class TrangChuQuanTri(AdminIndexView):
     def is_accessible(self) -> bool:
         return current_user.is_authenticated and current_user.is_admin
 
@@ -33,11 +33,11 @@ class MyAdminIndex(AdminIndexView):
         return self.render('admin/index.html', stats=dao.layDuLieuTongQuan())
 
 
-admin = Admin(app=app, name='Chung Cư Cao Cấp', index_view=MyAdminIndex())
+admin = Admin(app=app, name='Chung Cư Cao Cấp', index_view=TrangChuQuanTri())
 admin.add_link(MenuLink(name='Home', url='/'))
 
 
-class AdminAuthenticated(ModelView):
+class QuanTriDaXacThuc(ModelView):
     def is_accessible(self) -> bool:
         return current_user.is_authenticated and current_user.is_admin
 
@@ -57,10 +57,9 @@ def _validate_fee_rule_value(form, field):
         _validate_non_negative_number(form, field)
 
 
-class FeeTypeAdmin(AdminAuthenticated):
+class QuanTriLoaiPhi(QuanTriDaXacThuc):
     column_list = ('maLoaiPhi', 'loaiPhi', 'donGia')
-    form_columns = ('loaiPhi', 'donGia')
-    form_args = {'donGia': {'validators': [_validate_non_negative_number]}}
+    form_columns = ('loaiPhi',)
 
     def on_model_change(self, form, model, is_created):
         if not model.maLoaiPhi:
@@ -71,11 +70,10 @@ class FeeTypeAdmin(AdminAuthenticated):
             rule = QuyDinh(
                 maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
                 key=model.maLoaiPhi,
-                value=str(model.donGia)
+                value=str(model.donGia or 0),
+                moTa=f'Đơn giá loại phí {model.loaiPhi}'
             )
             db.session.add(rule)
-        else:
-            rule.value = str(model.donGia)
 
     def on_model_delete(self, model):
         rule = QuyDinh.query.filter_by(key=model.maLoaiPhi).first()
@@ -83,7 +81,7 @@ class FeeTypeAdmin(AdminAuthenticated):
             db.session.delete(rule)
 
 
-class RuleAdmin(AdminAuthenticated):
+class QuanTriQuyDinh(QuanTriDaXacThuc):
     form_args = {'value': {'validators': [_validate_fee_rule_value]}}
 
     def on_model_change(self, form, model, is_created):
@@ -92,12 +90,12 @@ class RuleAdmin(AdminAuthenticated):
             fee.donGia = float(model.value)
 
 
-class BaseAdminAuthenticated(BaseView):
+class GiaoDienQuanTriXacThuc(BaseView):
     def is_accessible(self) -> bool:
         return current_user.is_authenticated and current_user.is_admin
 
 
-class ApartmentManagementView(BaseAdminAuthenticated):
+class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
         return self.render(
@@ -153,7 +151,7 @@ class ApartmentManagementView(BaseAdminAuthenticated):
         return redirect(url_for('can_ho_view.index'))
 
 
-class RuleManagementView(BaseAdminAuthenticated):
+class GiaoDienQuanLyQuyDinh(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
         return self.render(
@@ -208,25 +206,36 @@ class RuleManagementView(BaseAdminAuthenticated):
         return redirect(url_for('quy_dinh_view.index'))
 
 
-class FeeTypeManagementView(BaseAdminAuthenticated):
+class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
+        fee_types = dao.layDanhSachLoaiPhi()
+        fee_prices = {}
+        fee_price_errors = {}
+        for fee in fee_types:
+            try:
+                fee_prices[fee.maLoaiPhi] = dao.layDonGiaLoaiPhi(fee)
+            except ValueError as error:
+                fee_price_errors[fee.maLoaiPhi] = str(error)
         return self.render(
             'admin/fee_types.html',
-            fee_types=dao.layDanhSachLoaiPhi()
+            fee_types=fee_types,
+            fee_prices=fee_prices,
+            fee_price_errors=fee_price_errors
         )
 
     @expose('/them/', methods=['POST'])
     def themLoaiPhi(self):
         try:
-            fee = dao.taoLoaiPhi(
-                request.form.get('loaiPhi', ''),
-                request.form.get('donGia', '')
-            )
+            fee = dao.taoLoaiPhi(request.form.get('loaiPhi', ''))
         except ValueError as error:
             flash(str(error), 'error')
         else:
-            flash(f'Đã thêm loại phí {fee.loaiPhi}.', 'success')
+            flash(
+                f'Đã thêm loại phí {fee.loaiPhi}. Hãy cập nhật giá trị của '
+                f'Quy Định có tên {fee.maLoaiPhi}.',
+                'success'
+            )
         return redirect(url_for('loai_phi_view.index'))
 
     @expose('/<ma_loai_phi>/sua/', methods=['GET', 'POST'])
@@ -235,13 +244,20 @@ class FeeTypeManagementView(BaseAdminAuthenticated):
             fee = dao.timLoaiPhi(ma_loai_phi)
             if fee is None:
                 abort(404)
-            return self.render('admin/fee_edit.html', fee=fee)
+            try:
+                fee_price = dao.layDonGiaLoaiPhi(fee)
+            except ValueError:
+                fee_price = None
+            return self.render(
+                'admin/fee_edit.html',
+                fee=fee,
+                fee_price=fee_price
+            )
 
         try:
             fee = dao.capNhatLoaiPhi(
                 ma_loai_phi,
-                request.form.get('loaiPhi', ''),
-                request.form.get('donGia', '')
+                request.form.get('loaiPhi', '')
             )
         except ValueError as error:
             flash(str(error), 'error')
@@ -264,7 +280,7 @@ class FeeTypeManagementView(BaseAdminAuthenticated):
         return redirect(url_for('loai_phi_view.index'))
 
 
-class TaiKhoanAdmin(BaseAdminAuthenticated):
+class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
         return self.hienThiTaiKhoan()
@@ -347,7 +363,7 @@ class TaiKhoanAdmin(BaseAdminAuthenticated):
         return redirect(url_for('tai_khoan_view.index'))
 
 
-class StatsView(BaseAdminAuthenticated):
+class GiaoDienThongKe(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
         return self.chonNam()
@@ -356,7 +372,7 @@ class StatsView(BaseAdminAuthenticated):
         nam = request.args.get('nam', str(date.today().year))
         error = None
         try:
-            du_lieu_thong_ke = dao.ThongKeController().layThongKeTongQuan(nam)
+            du_lieu_thong_ke = dao.BoDieuKhienThongKe().layThongKeTongQuan(nam)
         except ValueError as exception:
             error = str(exception)
             du_lieu_thong_ke = None
@@ -371,32 +387,32 @@ class StatsView(BaseAdminAuthenticated):
         )
 
 
-class LogoutView(BaseAdminAuthenticated):
+class GiaoDienDangXuat(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
         logout_user()
         return redirect('/login')
 
 
-admin.add_view(ApartmentManagementView(
+admin.add_view(GiaoDienQuanLyCanHo(
     name='Căn Hộ',
     endpoint='can_ho_view',
     url='can-ho'
 ))
-admin.add_view(FeeTypeManagementView(
+admin.add_view(GiaoDienQuanLyLoaiPhi(
     name='Loại Phí',
     endpoint='loai_phi_view',
     url='loai-phi'
 ))
-admin.add_view(RuleManagementView(
+admin.add_view(GiaoDienQuanLyQuyDinh(
     name='Quy Định',
     endpoint='quy_dinh_view',
     url='quy-dinh'
 ))
-admin.add_view(TaiKhoanAdmin(
+admin.add_view(GiaoDienQuanLyTaiKhoan(
     name='Tài khoản',
     endpoint='tai_khoan_view',
     url='tai-khoan'
 ))
-admin.add_view(StatsView(name='Thống kê'))
-admin.add_view(LogoutView(name='Đăng xuất'))
+admin.add_view(GiaoDienThongKe(name='Thống kê'))
+admin.add_view(GiaoDienDangXuat(name='Đăng xuất'))

@@ -22,10 +22,11 @@
                 <input class="form-control" id="loaiPhi" name="loaiPhi"
                        maxlength="100" value="{{ fee.loaiPhi }}" required>
             </div>
-            <div class="mb-3">
-                <label class="form-label" for="donGia">Đơn giá</label>
-                <input class="form-control" id="donGia" name="donGia"
-                       type="number" min="0" step="0.01" value="{{ fee.donGia }}" required>
+            <div class="alert alert-info">
+                Đơn giá: {{ fee_price if fee_price is not none else 'Chưa cấu hình' }}.
+                Cập nhật trong
+                <a href="{{ url_for('quy_dinh_view.index') }}">Quy Định</a>
+                có tên {{ fee.maLoaiPhi }}.
             </div>
             <button class="btn btn-primary" type="submit">Lưu thay đổi</button>
             <a class="btn btn-secondary" href="{{ url_for('loai_phi_view.index') }}">Hủy</a>

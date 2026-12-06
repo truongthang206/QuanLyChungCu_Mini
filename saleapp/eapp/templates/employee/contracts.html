@@ -11,7 +11,7 @@
 </div>
 {% endfor %}
 
-<h2 class="h4 mt-4">Yêu cầu thuê đang chờ</h2>
+<h2 class="h4 mt-4">Yêu cầu thuê đang chờ duyệt</h2>
 <div class="table-responsive">
     <table class="table table-striped align-middle">
         <thead>
@@ -30,8 +30,8 @@
         <tr>
             <td>{{ request.maYC }}</td>
             <td>{{ request.maCH }}</td>
-            <td>{{ request.khach_hang.hoTen }}</td>
-            <td>{{ request.soNguoi | int }}</td>
+            <td>{{ request.tenKhachHang }}</td>
+            <td>{{ request.soNguoi }}</td>
             <td>{{ request.ngayYeuCau }}</td>
             <td>
                 <form method="post"
@@ -44,7 +44,7 @@
                            min="0.01" step="0.01" placeholder="Giá thuê" required>
                     <input class="form-control" name="tienCoc" type="number"
                            min="0" step="0.01" placeholder="Tiền cọc" required>
-                    <button class="btn btn-sm btn-primary" type="submit">Tiếp nhận</button>
+                    <button class="btn btn-sm btn-primary" type="submit">Duyệt và lập hợp đồng</button>
                 </form>
             </td>
             <td class="text-nowrap">
