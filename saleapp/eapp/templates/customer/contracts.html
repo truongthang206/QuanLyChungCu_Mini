@@ -11,6 +11,34 @@
 </div>
 {% endfor %}
 
+<h2 class="h4 mt-3">Yêu cầu thuê đang gửi</h2>
+<div class="table-responsive mt-2">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã yêu cầu</th>
+            <th>Căn hộ</th>
+            <th>Số người</th>
+            <th>Ngày yêu cầu</th>
+            <th>Trạng thái</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for request in rental_requests %}
+        <tr>
+            <td>{{ request.maYC }}</td>
+            <td>{{ request.maCH }}</td>
+            <td>{{ request.soNguoi | int }}</td>
+            <td>{{ request.ngayYeuCau }}</td>
+            <td>{{ request.trangThai }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center">Bạn chưa gửi yêu cầu thuê.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
 <div class="table-responsive mt-3">
     <table class="table table-striped">
         <thead>

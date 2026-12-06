@@ -153,6 +153,117 @@ class ApartmentManagementView(BaseAdminAuthenticated):
         return redirect(url_for('can_ho_view.index'))
 
 
+class RuleManagementView(BaseAdminAuthenticated):
+    @expose('/')
+    def index(self):
+        return self.render(
+            'admin/rules.html',
+            rules=dao.layDanhSachQuyDinh()
+        )
+
+    @expose('/them/', methods=['POST'])
+    def themQuyDinh(self):
+        try:
+            rule = dao.taoQuyDinh(
+                request.form.get('key', ''),
+                request.form.get('value', ''),
+                request.form.get('moTa', '')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã thêm quy định {rule.key}.', 'success')
+        return redirect(url_for('quy_dinh_view.index'))
+
+    @expose('/<ma_qd>/sua/', methods=['GET', 'POST'])
+    def suaQuyDinh(self, ma_qd):
+        if request.method == 'GET':
+            rule = dao.timQuyDinh(ma_qd)
+            if rule is None:
+                abort(404)
+            return self.render('admin/rule_edit.html', rule=rule)
+
+        try:
+            rule = dao.capNhatQuyDinh(
+                ma_qd,
+                request.form.get('key', ''),
+                request.form.get('value', ''),
+                request.form.get('moTa', '')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+            return redirect(url_for('quy_dinh_view.suaQuyDinh', ma_qd=ma_qd))
+
+        flash(f'Đã cập nhật quy định {rule.key}.', 'success')
+        return redirect(url_for('quy_dinh_view.index'))
+
+    @expose('/<ma_qd>/xoa/', methods=['POST'])
+    def xoaQuyDinh(self, ma_qd):
+        try:
+            dao.xoaQuyDinh(ma_qd)
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash('Đã xóa quy định.', 'success')
+        return redirect(url_for('quy_dinh_view.index'))
+
+
+class FeeTypeManagementView(BaseAdminAuthenticated):
+    @expose('/')
+    def index(self):
+        return self.render(
+            'admin/fee_types.html',
+            fee_types=dao.layDanhSachLoaiPhi()
+        )
+
+    @expose('/them/', methods=['POST'])
+    def themLoaiPhi(self):
+        try:
+            fee = dao.taoLoaiPhi(
+                request.form.get('loaiPhi', ''),
+                request.form.get('donGia', '')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash(f'Đã thêm loại phí {fee.loaiPhi}.', 'success')
+        return redirect(url_for('loai_phi_view.index'))
+
+    @expose('/<ma_loai_phi>/sua/', methods=['GET', 'POST'])
+    def suaLoaiPhi(self, ma_loai_phi):
+        if request.method == 'GET':
+            fee = dao.timLoaiPhi(ma_loai_phi)
+            if fee is None:
+                abort(404)
+            return self.render('admin/fee_edit.html', fee=fee)
+
+        try:
+            fee = dao.capNhatLoaiPhi(
+                ma_loai_phi,
+                request.form.get('loaiPhi', ''),
+                request.form.get('donGia', '')
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+            return redirect(url_for(
+                'loai_phi_view.suaLoaiPhi',
+                ma_loai_phi=ma_loai_phi
+            ))
+
+        flash(f'Đã cập nhật loại phí {fee.loaiPhi}.', 'success')
+        return redirect(url_for('loai_phi_view.index'))
+
+    @expose('/<ma_loai_phi>/xoa/', methods=['POST'])
+    def xoaLoaiPhi(self, ma_loai_phi):
+        try:
+            dao.xoaLoaiPhi(ma_loai_phi)
+        except ValueError as error:
+            flash(str(error), 'error')
+        else:
+            flash('Đã xóa loại phí.', 'success')
+        return redirect(url_for('loai_phi_view.index'))
+
+
 class TaiKhoanAdmin(BaseAdminAuthenticated):
     @expose('/')
     def index(self):
@@ -267,12 +378,20 @@ class LogoutView(BaseAdminAuthenticated):
         return redirect('/login')
 
 
-admin.add_view(RuleAdmin(QuyDinh, db.session))
-admin.add_view(FeeTypeAdmin(LoaiPhi, db.session, name='Loại phí'))
 admin.add_view(ApartmentManagementView(
     name='Căn Hộ',
     endpoint='can_ho_view',
     url='can-ho'
+))
+admin.add_view(FeeTypeManagementView(
+    name='Loại Phí',
+    endpoint='loai_phi_view',
+    url='loai-phi'
+))
+admin.add_view(RuleManagementView(
+    name='Quy Định',
+    endpoint='quy_dinh_view',
+    url='quy-dinh'
 ))
 admin.add_view(TaiKhoanAdmin(
     name='Tài khoản',

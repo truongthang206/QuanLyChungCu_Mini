@@ -422,6 +422,20 @@ class ChuHo(db.Model):
         return self.hoTen
 
 
+class YeuCauThue(db.Model):
+    __tablename__ = 'YeuCauThue'
+
+    maYC = Column(String(20), primary_key=True)
+    maKH = Column(String(20), ForeignKey('KhachHang.maKH'), nullable=False)
+    maCH = Column(String(20), ForeignKey('CanHo.maCH'), nullable=False)
+    soNguoi = Column(Double, nullable=False)
+    ngayYeuCau = Column(Date, nullable=False, default=date.today)
+    trangThai = Column(String(30), nullable=False, default='Chờ tiếp nhận')
+
+    khach_hang = relationship('KhachHang')
+    can_ho = relationship('CanHo')
+
+
 class QuyDinh(db.Model):
     __tablename__ = 'QuyDinh'
 

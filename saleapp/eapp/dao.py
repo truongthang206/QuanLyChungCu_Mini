@@ -18,6 +18,7 @@ from eapp.models import (
     PhieuThu,
     QuyDinh,
     TaiKhoan,
+    YeuCauThue,
     normalize_account_value,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -163,6 +164,93 @@ def kiemTraLuaChonDatCanHo(apartment_id, tenant_count):
     return apartment
 
 
+def guiYeuCauThue(account_id, apartment_id, tenant_count):
+    customer = KhachHang.query.filter_by(maTK=account_id).first()
+    if customer is None:
+        raise ValueError('Tài khoản khách hàng chưa được liên kết với hồ sơ khách hàng.')
+
+    apartment = kiemTraLuaChonDatCanHo(apartment_id, tenant_count)
+    try:
+        tenant_count = int(tenant_count)
+    except (TypeError, ValueError) as error:
+        raise ValueError('Số người thuê phải là số nguyên dương.') from error
+
+    existing = YeuCauThue.query.filter(
+        YeuCauThue.maKH == customer.maKH,
+        YeuCauThue.maCH == apartment.maCH,
+        YeuCauThue.trangThai == 'Chờ tiếp nhận'
+    ).first()
+    if existing is not None:
+        raise ValueError('Bạn đã gửi yêu cầu thuê căn hộ này và đang chờ nhân viên tiếp nhận.')
+
+    apartment.tinhTrang = 'Đang thuê'
+    request = YeuCauThue(
+        maYC=f'YC{uuid.uuid4().hex[:12].upper()}',
+        maKH=customer.maKH,
+        maCH=apartment.maCH,
+        soNguoi=tenant_count,
+        trangThai='Chờ tiếp nhận'
+    )
+    db.session.add(request)
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể gửi yêu cầu thuê căn hộ.') from error
+    return request
+
+
+def layDanhSachYeuCauThue():
+    return YeuCauThue.query.filter_by(trangThai='Chờ tiếp nhận').order_by(
+        YeuCauThue.ngayYeuCau.desc(), YeuCauThue.maYC.desc()
+    ).all()
+
+
+def tuChoiYeuCauThue(request_id):
+    rental_request = db.session.get(YeuCauThue, request_id)
+    if rental_request is None or rental_request.trangThai != 'Chờ tiếp nhận':
+        raise ValueError('Không tìm thấy yêu cầu thuê đang chờ tiếp nhận.')
+    rental_request.trangThai = 'Đã từ chối'
+    rental_request.can_ho.tinhTrang = 'Trống'
+    db.session.commit()
+
+
+def tiepNhanYeuCauThue(
+    request_id,
+    employee_account_id,
+    start_date,
+    duration_months,
+    rent,
+    deposit
+):
+    rental_request = db.session.get(YeuCauThue, request_id)
+    if rental_request is None or rental_request.trangThai != 'Chờ tiếp nhận':
+        raise ValueError('Không tìm thấy yêu cầu thuê đang chờ tiếp nhận.')
+
+    rental_request.can_ho.tinhTrang = 'Trống'
+    contract = themHopDong(
+        employee_account_id=employee_account_id,
+        apartment_id=rental_request.maCH,
+        tenant_ids=[rental_request.maKH],
+        start_date=start_date,
+        duration_months=duration_months,
+        rent=rent,
+        deposit=deposit
+    )
+    rental_request.trangThai = 'Đã tiếp nhận'
+    db.session.commit()
+    return contract
+
+
+def layYeuCauThueCuaKhachHang(account_id):
+    customer = KhachHang.query.filter_by(maTK=account_id).first()
+    if customer is None:
+        raise ValueError('Tài khoản khách hàng chưa được liên kết với hồ sơ khách hàng.')
+    return YeuCauThue.query.filter_by(maKH=customer.maKH).order_by(
+        YeuCauThue.ngayYeuCau.desc(), YeuCauThue.maYC.desc()
+    ).all()
+
+
 def layDanhSachKhachHang():
     return KhachHang.query.order_by(KhachHang.hoTen).all()
 
@@ -173,6 +261,93 @@ def layDanhSachHopDong():
 
 def layDanhSachLoaiPhi():
     return LoaiPhi.query.order_by(LoaiPhi.loaiPhi).all()
+
+
+def timLoaiPhi(ma_loai_phi):
+    return db.session.get(LoaiPhi, ma_loai_phi)
+
+
+def taoLoaiPhi(name, price):
+    name = (name or '').strip()
+    try:
+        price = float(price)
+    except (TypeError, ValueError) as error:
+        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.') from error
+    if not name:
+        raise ValueError('Tên loại phí không được để trống.')
+    if not math.isfinite(price) or price < 0:
+        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.')
+
+    fee = LoaiPhi(
+        maLoaiPhi=f'LP{uuid.uuid4().hex[:18].upper()}',
+        loaiPhi=name,
+        donGia=price
+    )
+    rule = QuyDinh(
+        maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
+        key=fee.maLoaiPhi,
+        value=str(price)
+    )
+    db.session.add_all((fee, rule))
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể thêm loại phí.') from error
+    return fee
+
+
+def capNhatLoaiPhi(ma_loai_phi, name, price):
+    fee = db.session.get(LoaiPhi, ma_loai_phi)
+    if fee is None:
+        raise ValueError('Không tìm thấy loại phí.')
+
+    name = (name or '').strip()
+    try:
+        price = float(price)
+    except (TypeError, ValueError) as error:
+        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.') from error
+    if not name:
+        raise ValueError('Tên loại phí không được để trống.')
+    if not math.isfinite(price) or price < 0:
+        raise ValueError('Đơn giá loại phí phải là số không âm hợp lệ.')
+
+    fee.loaiPhi = name
+    fee.donGia = price
+    rule = QuyDinh.query.filter_by(key=fee.maLoaiPhi).first()
+    if rule is None:
+        db.session.add(QuyDinh(
+            maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
+            key=fee.maLoaiPhi,
+            value=str(price)
+        ))
+    else:
+        rule.value = str(price)
+
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể cập nhật loại phí.') from error
+    return fee
+
+
+def xoaLoaiPhi(ma_loai_phi):
+    fee = db.session.get(LoaiPhi, ma_loai_phi)
+    if fee is None:
+        raise ValueError('Không tìm thấy loại phí.')
+    if ChiTietPhieuThu.query.filter_by(maLoaiPhi=ma_loai_phi).first() is not None:
+        raise ValueError('Không thể xóa loại phí đã được sử dụng trong phiếu thu.')
+
+    rule = QuyDinh.query.filter_by(key=ma_loai_phi).first()
+    if rule is not None:
+        db.session.delete(rule)
+    db.session.delete(fee)
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể xóa loại phí đang được dữ liệu khác tham chiếu.') from error
 
 
 def _tenLoaiPhiTrongThongBao(loai_phi):
@@ -447,6 +622,79 @@ def xacNhanThanhToan(employee_account_id, receipt_id):
 
 def laySoNguoiToiDa():
     return QuyDinh.laySoNguoiToiDa()
+
+
+def layDanhSachQuyDinh():
+    return QuyDinh.query.order_by(QuyDinh.key).all()
+
+
+def timQuyDinh(ma_qd):
+    return db.session.get(QuyDinh, ma_qd)
+
+
+def taoQuyDinh(key, value, mo_ta):
+    key = (key or '').strip()
+    value = (value or '').strip()
+    mo_ta = (mo_ta or '').strip()
+    if not key:
+        raise ValueError('Tên quy định không được để trống.')
+    if not value:
+        raise ValueError('Giá trị quy định không được để trống.')
+    if QuyDinh.query.filter_by(key=key).first() is not None:
+        raise ValueError('Tên quy định đã tồn tại.')
+
+    rule = QuyDinh(
+        maQD=f'QD{uuid.uuid4().hex[:12].upper()}',
+        key=key,
+        value=value,
+        moTa=mo_ta or None
+    )
+    db.session.add(rule)
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể thêm quy định.') from error
+    return rule
+
+
+def capNhatQuyDinh(ma_qd, key, value, mo_ta):
+    rule = db.session.get(QuyDinh, ma_qd)
+    if rule is None:
+        raise ValueError('Không tìm thấy quy định.')
+
+    key = (key or '').strip()
+    value = (value or '').strip()
+    mo_ta = (mo_ta or '').strip()
+    if not key:
+        raise ValueError('Tên quy định không được để trống.')
+    if not value:
+        raise ValueError('Giá trị quy định không được để trống.')
+    existing = QuyDinh.query.filter_by(key=key).first()
+    if existing is not None and existing.maQD != ma_qd:
+        raise ValueError('Tên quy định đã tồn tại.')
+
+    rule.key = key
+    rule.value = value
+    rule.moTa = mo_ta or None
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể cập nhật quy định.') from error
+    return rule
+
+
+def xoaQuyDinh(ma_qd):
+    rule = db.session.get(QuyDinh, ma_qd)
+    if rule is None:
+        raise ValueError('Không tìm thấy quy định.')
+    db.session.delete(rule)
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể xóa quy định.') from error
 
 
 def themHopDong(

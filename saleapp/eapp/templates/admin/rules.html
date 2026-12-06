@@ -1,0 +1,70 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<h1 class="text-center text-success mt-3">QUẢN LÝ QUY ĐỊNH</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<section class="card mt-3">
+    <div class="card-header">Thêm quy định</div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('quy_dinh_view.themQuyDinh') }}">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label" for="key">Tên</label>
+                    <input class="form-control" id="key" name="key" maxlength="100" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="value">Giá trị</label>
+                    <input class="form-control" id="value" name="value" maxlength="255" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="moTa">Mô tả</label>
+                    <input class="form-control" id="moTa" name="moTa" maxlength="255">
+                </div>
+            </div>
+            <button class="btn btn-primary mt-3" type="submit">Thêm quy định</button>
+        </form>
+    </div>
+</section>
+
+<h2 class="h4 mt-4">Danh sách quy định</h2>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã quy định</th>
+            <th>Tên Quy Định</th>
+            <th>Giá trị</th>
+            <th>Mô tả</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for rule in rules %}
+        <tr>
+            <td>{{ rule.maQD }}</td>
+            <td>{{ rule.key }}</td>
+            <td>{{ rule.value }}</td>
+            <td>{{ rule.moTa or '' }}</td>
+            <td class="text-nowrap">
+                <a class="btn btn-sm btn-primary"
+                   href="{{ url_for('quy_dinh_view.suaQuyDinh', ma_qd=rule.maQD) }}">Sửa</a>
+                <form class="d-inline" method="post"
+                      action="{{ url_for('quy_dinh_view.xoaQuyDinh', ma_qd=rule.maQD) }}"
+                      onsubmit="return confirm('Xóa quy định này?')">
+                    <button class="btn btn-sm btn-danger" type="submit">Xóa</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center">Chưa có quy định.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

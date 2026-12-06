@@ -15,8 +15,7 @@
 <div class="alert alert-danger mt-2">{{ booking_rule_error }}</div>
 {% elif is_customer %}
 <div class="alert alert-info mt-2">
-    Số người thuê tối đa: {{ max_tenants }}. Yêu cầu chọn căn hộ chỉ được kiểm tra,
-    không lưu vào cơ sở dữ liệu.
+    Số người thuê tối đa: {{ max_tenants }}. Chọn căn hộ và gửi yêu cầu để nhân viên tiếp nhận.
 </div>
 {% endif %}
 
@@ -56,7 +55,7 @@
                     <input type="hidden" name="maCH" value="{{ apartment.maCH }}">
                     <input class="form-control" type="number" name="soNguoi" min="1"
                            max="{{ max_tenants }}" placeholder="Số người" required>
-                    <button class="btn btn-primary text-nowrap" type="submit">Kiểm tra</button>
+                    <button class="btn btn-primary text-nowrap" type="submit">Gửi yêu cầu thuê</button>
                 </form>
                 {% else %}
                 <span class="text-muted">Không trống</span>

@@ -11,61 +11,56 @@
 </div>
 {% endfor %}
 
-{% if rule_error %}
-<div class="alert alert-danger mt-3">{{ rule_error }}</div>
-{% elif not apartments %}
-<div class="alert alert-info mt-3">Hiện không có căn hộ trống để lập hợp đồng.</div>
-{% elif not customers %}
-<div class="alert alert-info mt-3">Chưa có khách hàng để thêm vào hợp đồng.</div>
-{% else %}
-<section class="card mt-3">
-    <div class="card-header">Thông tin hợp đồng</div>
-    <div class="card-body">
-        <p>Số người thuê tối đa: <strong>{{ max_tenants }}</strong></p>
-        <form method="post" action="{{ url_for('create_contract_view') }}">
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label" for="maCH">Căn hộ</label>
-                    <select class="form-select" id="maCH" name="maCH" required>
-                        {% for apartment in apartments %}
-                        <option value="{{ apartment.maCH }}">
-                            {{ apartment.maCH }} — {{ apartment.loaiPhong }} ({{ apartment.dienTich }} m²)
-                        </option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="ngayBatDau">Ngày bắt đầu</label>
-                    <input class="form-control" id="ngayBatDau" name="ngayBatDau" type="date" required>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="maKH">Người thuê</label>
-                    <select class="form-select" id="maKH" name="maKH" multiple size="5" required>
-                        {% for customer in customers %}
-                        <option value="{{ customer.maKH }}">{{ customer.maKH }} — {{ customer.hoTen }}</option>
-                        {% endfor %}
-                    </select>
-                    <small class="form-text text-muted">Có thể chọn nhiều người, tối đa {{ max_tenants }}.</small>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="thoiHanThang">Thời hạn (tháng)</label>
-                    <input class="form-control" id="thoiHanThang" name="thoiHanThang" type="number" min="1" required>
-                    <small class="form-text text-muted">Ngày kết thúc sẽ được hệ thống tự tính.</small>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="giaThue">Giá thuê mỗi tháng</label>
-                    <input class="form-control" id="giaThue" name="giaThue" type="number" min="0.01" step="0.01" required>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="tienCoc">Tiền cọc</label>
-                    <input class="form-control" id="tienCoc" name="tienCoc" type="number" min="0" step="0.01" required>
-                </div>
-            </div>
-            <button class="btn btn-primary mt-3" type="submit">Tạo hợp đồng</button>
-        </form>
-    </div>
-</section>
-{% endif %}
+<h2 class="h4 mt-4">Yêu cầu thuê đang chờ</h2>
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+        <tr>
+            <th>Mã yêu cầu</th>
+            <th>Căn hộ</th>
+            <th>Khách hàng</th>
+            <th>Số người</th>
+            <th>Ngày yêu cầu</th>
+            <th>Tiếp nhận hợp đồng</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for request in rental_requests %}
+        <tr>
+            <td>{{ request.maYC }}</td>
+            <td>{{ request.maCH }}</td>
+            <td>{{ request.khach_hang.hoTen }}</td>
+            <td>{{ request.soNguoi | int }}</td>
+            <td>{{ request.ngayYeuCau }}</td>
+            <td>
+                <form method="post"
+                      action="{{ url_for('accept_rental_request_view', request_id=request.maYC) }}"
+                      class="d-grid gap-2">
+                    <input class="form-control" name="ngayBatDau" type="date" required>
+                    <input class="form-control" name="thoiHanThang" type="number"
+                           min="1" placeholder="Thời hạn (tháng)" required>
+                    <input class="form-control" name="giaThue" type="number"
+                           min="0.01" step="0.01" placeholder="Giá thuê" required>
+                    <input class="form-control" name="tienCoc" type="number"
+                           min="0" step="0.01" placeholder="Tiền cọc" required>
+                    <button class="btn btn-sm btn-primary" type="submit">Tiếp nhận</button>
+                </form>
+            </td>
+            <td class="text-nowrap">
+                <form class="d-inline" method="post"
+                      action="{{ url_for('reject_rental_request_view', request_id=request.maYC) }}"
+                      onsubmit="return confirm('Từ chối yêu cầu thuê này?')">
+                    <button class="btn btn-sm btn-danger" type="submit">Từ chối</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center">Không có yêu cầu thuê đang chờ.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 
 <h2 class="h4 mt-4">Danh sách hợp đồng</h2>
 <div class="table-responsive">

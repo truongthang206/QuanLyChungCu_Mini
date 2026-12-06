@@ -1,0 +1,66 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<h1 class="text-center text-success mt-3">QUẢN LÝ LOẠI PHÍ</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<section class="card mt-3">
+    <div class="card-header">Thêm loại phí</div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('loai_phi_view.themLoaiPhi') }}">
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label" for="loaiPhi">Tên loại phí</label>
+                    <input class="form-control" id="loaiPhi" name="loaiPhi"
+                           maxlength="100" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="donGia">Đơn giá</label>
+                    <input class="form-control" id="donGia" name="donGia"
+                           type="number" min="0" step="0.01" required>
+                </div>
+            </div>
+            <button class="btn btn-primary mt-3" type="submit">Thêm loại phí</button>
+        </form>
+    </div>
+</section>
+
+<h2 class="h4 mt-4">Danh sách loại phí</h2>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã loại phí</th>
+            <th>Tên loại phí</th>
+            <th>Đơn giá</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for fee in fee_types %}
+        <tr>
+            <td>{{ fee.maLoaiPhi }}</td>
+            <td>{{ fee.loaiPhi }}</td>
+            <td>{{ fee.donGia }}</td>
+            <td class="text-nowrap">
+                <a class="btn btn-sm btn-primary"
+                   href="{{ url_for('loai_phi_view.suaLoaiPhi', ma_loai_phi=fee.maLoaiPhi) }}">Sửa</a>
+                <form class="d-inline" method="post"
+                      action="{{ url_for('loai_phi_view.xoaLoaiPhi', ma_loai_phi=fee.maLoaiPhi) }}"
+                      onsubmit="return confirm('Xóa loại phí này?')">
+                    <button class="btn btn-sm btn-danger" type="submit">Xóa</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center">Chưa có loại phí.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

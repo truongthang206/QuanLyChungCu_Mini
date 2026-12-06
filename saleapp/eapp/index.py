@@ -2,7 +2,7 @@ import math
 from functools import wraps
 
 from flask import abort, flash, redirect, render_template, request, url_for
-from eapp import app, dao, login
+from eapp import app, dao, db, login
 from flask_login import current_user, login_user, logout_user
 
 
@@ -136,7 +136,8 @@ def register_process():
 @customer_required
 def check_booking_view():
     try:
-        apartment = dao.kiemTraLuaChonDatCanHo(
+        rental_request = dao.guiYeuCauThue(
+            current_user.maTK,
             request.form.get('maCH', ''),
             request.form.get('soNguoi', '')
         )
@@ -144,9 +145,8 @@ def check_booking_view():
         flash(str(error), 'error')
     else:
         flash(
-            f'Căn hộ {apartment.maCH} còn trống và số người hợp lệ. '
-            'Theo lựa chọn giữ nguyên cơ sở dữ liệu, yêu cầu chưa được lưu; '
-            'vui lòng liên hệ nhân viên để tiếp tục.',
+            f'Đã gửi yêu cầu thuê căn hộ {rental_request.maCH}. '
+            'Vui lòng chờ nhân viên tiếp nhận.',
             'success'
         )
     return redirect(url_for('index'))
@@ -274,6 +274,7 @@ def nhapThongTin():
         apartments=dao.layCanHoTrong(),
         customers=dao.layDanhSachKhachHang(),
         contracts=dao.layDanhSachHopDong(),
+        rental_requests=dao.layDanhSachYeuCauThue(),
         max_tenants=max_tenants,
         rule_error=rule_error
     )
@@ -310,6 +311,47 @@ def themHopDong():
         return hienThiKetQua(error=error, endpoint='employee_contracts_view')
     return hienThiKetQua(
         message=f'Đã lập hợp đồng {contract.maHD}.',
+        endpoint='employee_contracts_view'
+    )
+
+
+@app.route(
+    '/employee/rental-requests/<request_id>/accept',
+    methods=['post'],
+    endpoint='accept_rental_request_view'
+)
+@employee_required
+def tiepNhanYeuCau(request_id):
+    try:
+        contract = dao.tiepNhanYeuCauThue(
+            request_id=request_id,
+            employee_account_id=current_user.maTK,
+            start_date=request.form.get('ngayBatDau', ''),
+            duration_months=request.form.get('thoiHanThang', ''),
+            rent=request.form.get('giaThue', ''),
+            deposit=request.form.get('tienCoc', '')
+        )
+    except ValueError as error:
+        return hienThiKetQua(error=error, endpoint='employee_contracts_view')
+    return hienThiKetQua(
+        message=f'Đã tiếp nhận yêu cầu và lập hợp đồng {contract.maHD}.',
+        endpoint='employee_contracts_view'
+    )
+
+
+@app.route(
+    '/employee/rental-requests/<request_id>/reject',
+    methods=['post'],
+    endpoint='reject_rental_request_view'
+)
+@employee_required
+def tuChoiYeuCau(request_id):
+    try:
+        dao.tuChoiYeuCauThue(request_id)
+    except ValueError as error:
+        return hienThiKetQua(error=error, endpoint='employee_contracts_view')
+    return hienThiKetQua(
+        message='Đã từ chối yêu cầu thuê.',
         endpoint='employee_contracts_view'
     )
 
@@ -427,10 +469,16 @@ def thanhToanClick(receipt_id):
 def xemHopDong():
     try:
         contracts = dao.layHopDongCuaKhachHang(current_user.maTK)
+        rental_requests = dao.layYeuCauThueCuaKhachHang(current_user.maTK)
     except ValueError as error:
         flash(str(error), 'error')
         contracts = []
-    return render_template('customer/contracts.html', contracts=contracts)
+        rental_requests = []
+    return render_template(
+        'customer/contracts.html',
+        contracts=contracts,
+        rental_requests=rental_requests
+    )
 
 
 @login.user_loader
@@ -441,4 +489,5 @@ def get_user(account_id):
 if __name__ == '__main__':
     with app.app_context():
         from eapp import admin
+        db.create_all()
         app.run(debug=True)
