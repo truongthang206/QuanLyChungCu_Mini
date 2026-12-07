@@ -14,7 +14,7 @@
 <section class="card mt-3">
     <div class="card-header">Thêm nhân viên</div>
     <div class="card-body">
-        <form method="post" action="{{ url_for('create_employee_view') }}">
+        <form method="post" action="{{ url_for('tao_nhan_vien_giao_dien') }}">
             <div class="row g-2">
                 <div class="col-md-6">
                     <label class="form-label" for="name">Họ tên</label>
@@ -62,7 +62,7 @@
             <td>{{ employee.SDT or '' }}</td>
             <td>{{ employee.tai_khoan.tenDangNhap if employee.tai_khoan else '' }}</td>
             <td>
-                <form method="post" action="{{ url_for('delete_employee_view', employee_id=employee.maNV) }}"
+                <form method="post" action="{{ url_for('xoa_nhan_vien_giao_dien', employee_id=employee.maNV) }}"
                       onsubmit="return confirm('Xóa nhân viên này?')">
                     <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
                 </form>

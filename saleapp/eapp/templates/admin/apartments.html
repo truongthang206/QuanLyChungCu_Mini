@@ -12,7 +12,7 @@
 <section class="card mt-3">
     <div class="card-header">Thêm căn hộ</div>
     <div class="card-body">
-        <form method="post" action="{{ url_for('can_ho_view.themCanHo') }}">
+        <form method="post" action="{{ url_for('can_ho_view.them_can_ho') }}">
             <div class="row g-3">
                 <div class="col-md-3">
                     <label class="form-label" for="maCH">Mã căn hộ</label>
@@ -62,9 +62,9 @@
             <td>{{ apartment.tinhTrang }}</td>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary"
-                   href="{{ url_for('can_ho_view.suaCanHo', ma_ch=apartment.maCH) }}">Sửa</a>
+                   href="{{ url_for('can_ho_view.sua_can_ho', ma_ch=apartment.maCH) }}">Sửa</a>
                 <form class="d-inline" method="post"
-                      action="{{ url_for('can_ho_view.xoaCanHo', ma_ch=apartment.maCH) }}"
+                      action="{{ url_for('can_ho_view.xoa_can_ho', ma_ch=apartment.maCH) }}"
                       onsubmit="return confirm('Xóa căn hộ này?')">
                     <button class="btn btn-sm btn-danger" type="submit">Xóa</button>
                 </form>

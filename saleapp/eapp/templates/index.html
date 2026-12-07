@@ -11,9 +11,9 @@
 </div>
 {% endfor %}
 
-{% if is_customer and booking_rule_error %}
+{% if la_khach_hang and booking_rule_error %}
 <div class="alert alert-danger mt-2">{{ booking_rule_error }}</div>
-{% elif is_customer %}
+{% elif la_khach_hang %}
 <div class="alert alert-info mt-2">
     Số người tối đa: {{ max_tenants }} người.
 </div>
@@ -38,7 +38,7 @@
             <th>Diện tích (m²)</th>
             <th>Loại phòng</th>
             <th>Tình trạng</th>
-            {% if is_customer %}<th>Chọn căn hộ</th>{% endif %}
+            {% if la_khach_hang %}<th>Chọn căn hộ</th>{% endif %}
         </tr>
         </thead>
         <tbody>
@@ -48,10 +48,10 @@
             <td>{{ apartment.dienTich }}</td>
             <td>{{ apartment.loaiPhong }}</td>
             <td>{{ apartment.tinhTrang }}</td>
-            {% if is_customer %}
+            {% if la_khach_hang %}
             <td>
                 {% if apartment.maCH in available_apartment_ids and not booking_rule_error %}
-                <form class="d-flex gap-2" method="post" action="{{ url_for('check_booking_view') }}">
+                <form class="d-flex gap-2" method="post" action="{{ url_for('kiem_tra_dat_can_ho') }}">
                     <input type="hidden" name="maCH" value="{{ apartment.maCH }}">
                     <input class="form-control" type="number" name="soNguoi" min="1"
                            max="{{ max_tenants }}" placeholder="Số người" required>
@@ -75,7 +75,7 @@
 <ul class="pagination mt-2">
     {% for page_number in range(1, pages + 1) %}
     <li class="page-item {% if page_number == page %}active{% endif %}">
-        <a class="page-link" href="{{ url_for('index', page=page_number, kw=keyword) }}">{{ page_number }}</a>
+        <a class="page-link" href="{{ url_for('trang_chu', page=page_number, kw=keyword) }}">{{ page_number }}</a>
     </li>
     {% endfor %}
 </ul>

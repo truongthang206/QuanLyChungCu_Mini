@@ -13,7 +13,7 @@
 
 <section class="card mt-3">
     <div class="card-body">
-        <form method="post" action="{{ url_for('update_apartment_view', ma_ch=apartment.maCH) }}">
+        <form method="post" action="{{ url_for('cap_nhat_can_ho_giao_dien', ma_ch=apartment.maCH) }}">
             <div class="mb-3">
                 <label class="form-label" for="maCH">Mã căn hộ</label>
                 <input class="form-control" id="maCH" value="{{ apartment.maCH }}" readonly>
@@ -41,7 +41,7 @@
                 </select>
             </div>
             <button class="btn btn-primary" type="submit">Lưu thay đổi</button>
-            <a class="btn btn-secondary" href="{{ url_for('apartments_view') }}">Hủy</a>
+            <a class="btn btn-secondary" href="{{ url_for('danh_sach_can_ho_chu_so_huu') }}">Hủy</a>
         </form>
     </div>
 </section>

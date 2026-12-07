@@ -6,7 +6,7 @@
         </button>
         <div class="collapse navbar-collapse" id="mainNavbar">
             <ul class="navbar-nav me-auto">
-                {% if not current_user.is_authenticated or not current_user.is_owner %}
+                {% if not current_user.is_authenticated or not current_user.la_chu_so_huu %}
                 <li class="nav-item">
                     <a class="nav-link" href="/">Căn hộ</a>
                 </li>
@@ -14,14 +14,14 @@
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
                     <span class="nav-link">Xin chào
-                        {% if current_user.is_owner and current_user.chu_ho %}
+                        {% if current_user.la_chu_so_huu and current_user.chu_ho %}
                             {{ current_user.chu_ho.hoTen }}
                         {% else %}
                             {{ current_user.tenDangNhap }}
                         {% endif %}
                     </span>
                 </li>
-                {% if current_user.is_employee %}
+                {% if current_user.la_nhan_vien %}
                 <li class="nav-item">
                     <a class="nav-link" href="{{ url_for('employee_contracts_view') }}">Hợp đồng</a>
                 </li>
@@ -29,7 +29,7 @@
                     <a class="nav-link" href="{{ url_for('employee_receipts_view') }}">Phiếu thu</a>
                 </li>
                 {% endif %}
-                {% if current_user.is_customer %}
+                {% if current_user.la_khach_hang %}
                 <li class="nav-item">
                     <a class="nav-link" href="{{ url_for('customer_contracts_view') }}">Hợp đồng</a>
                 </li>
@@ -37,7 +37,7 @@
                     <a class="nav-link" href="{{ url_for('customer_receipts_view') }}">Hóa đơn</a>
                 </li>
                 {% endif %}
-                {% if current_user.is_admin %}
+                {% if current_user.la_quan_tri_vien %}
                 <li class="nav-item">
                     <a class="nav-link" href="/admin">Quản trị</a>
                 </li>

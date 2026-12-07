@@ -6,44 +6,44 @@ from eapp import app, dao, db, login
 from flask_login import current_user, login_user, logout_user
 
 
-def owner_required(view):
+def yeu_cau_chu(view):
     @wraps(view)
-    def decorated_view(*args, **kwargs):
+    def ham_boc(*args, **kwargs):
         if not current_user.is_authenticated:
-            return redirect(url_for('login_view', next=request.path))
-        if not current_user.is_owner:
+            return redirect(url_for('giao_dien_dang_nhap', next=request.path))
+        if not current_user.la_chu_so_huu:
             abort(403)
         return view(*args, **kwargs)
 
-    return decorated_view
+    return ham_boc
 
 
-def employee_required(view):
+def yeu_cau_nhan_vien(view):
     @wraps(view)
-    def decorated_view(*args, **kwargs):
+    def ham_boc(*args, **kwargs):
         if not current_user.is_authenticated:
-            return redirect(url_for('login_view', next=request.path))
-        if not current_user.is_employee:
+            return redirect(url_for('giao_dien_dang_nhap', next=request.path))
+        if not current_user.la_nhan_vien:
             abort(403)
         return view(*args, **kwargs)
 
-    return decorated_view
+    return ham_boc
 
 
-def customer_required(view):
+def yeu_cau_khach_hang(view):
     @wraps(view)
-    def decorated_view(*args, **kwargs):
+    def ham_boc(*args, **kwargs):
         if not current_user.is_authenticated:
-            return redirect(url_for('login_view', next=request.path))
-        if not current_user.is_customer:
+            return redirect(url_for('giao_dien_dang_nhap', next=request.path))
+        if not current_user.la_khach_hang:
             abort(403)
         return view(*args, **kwargs)
 
-    return decorated_view
+    return ham_boc
 
 
 @app.route('/')
-def index():
+def trang_chu():
     keyword = request.args.get('kw')
     try:
         page = max(int(request.args.get('page', 1)), 1)
@@ -51,26 +51,26 @@ def index():
         abort(400, description='Trang phải là số nguyên dương.')
 
     page_size = app.config['PAGE_SIZE']
-    is_customer = current_user.is_authenticated and current_user.is_customer
+    la_khach_hang = current_user.is_authenticated and current_user.la_khach_hang
     available_apartment_ids = set()
     max_tenants = None
     booking_rule_error = None
-    if is_customer:
+    if la_khach_hang:
         available_apartment_ids = {
-            apartment.maCH for apartment in dao.layCanHoTrong()
+            apartment.maCH for apartment in dao.lay_can_ho_trong()
         }
         try:
-            max_tenants = dao.laySoNguoiToiDa()
+            max_tenants = dao.lay_so_nguoi_toi_da()
         except ValueError as error:
             booking_rule_error = str(error)
 
     return render_template(
         'index.html',
-        apartments=dao.layDanhSachCanHo(kw=keyword, page=page),
+        apartments=dao.lay_danh_sach_can_ho(kw=keyword, page=page),
         keyword=keyword or '',
         page=page,
-        pages=max(math.ceil(dao.demSoCanHo(kw=keyword) / page_size), 1),
-        is_customer=is_customer,
+        pages=max(math.ceil(dao.dem_so_can_ho(kw=keyword) / page_size), 1),
+        la_khach_hang=la_khach_hang,
         available_apartment_ids=available_apartment_ids,
         max_tenants=max_tenants,
         booking_rule_error=booking_rule_error
@@ -78,42 +78,42 @@ def index():
 
 
 @app.route('/login')
-def login_view():
+def giao_dien_dang_nhap():
     return render_template('login.html')
 
 
 @app.route('/login', methods=['post'])
-def login_process():
+def xu_ly_dang_nhap():
     username = request.form.get('username', '')
     password = request.form.get('password', '')
 
-    account = dao.xacThucTaiKhoan(username=username, password=password)
-    if not account or not account.is_active or not account.has_supported_role:
+    account = dao.xac_thuc_tai_khoan(username=username, password=password)
+    if not account or not account.dang_hoat_dong or not account.co_vai_tro_duoc_ho_tro:
         flash('Thông tin đăng nhập không hợp lệ hoặc tài khoản đã bị khóa.', 'error')
-        return redirect(url_for('login_view'))
+        return redirect(url_for('giao_dien_dang_nhap'))
 
     login_user(account)
     next_page = request.args.get('next')
     if next_page and next_page.startswith('/') and not next_page.startswith('//'):
-        if account.is_owner or not next_page.startswith(('/admin', '/owner/')):
+        if account.la_chu_so_huu or not next_page.startswith(('/admin', '/owner/')):
             return redirect(next_page)
 
-    return redirect('/admin' if account.is_owner else '/')
+    return redirect('/admin' if account.la_chu_so_huu else '/')
 
 
 @app.route('/logout')
-def logout_process():
+def xu_ly_dang_xuat():
     logout_user()
     return redirect('/login')
 
 
 @app.route('/register')
-def register_view():
+def giao_dien_dang_ky():
     return render_template('register.html')
 
 
 @app.route('/register', methods=['post'])
-def register_process():
+def xu_ly_dang_ky():
     name = request.form.get('name', '').strip()
     phone = request.form.get('phone', '').strip()
     username = request.form.get('username', '').strip()
@@ -123,20 +123,20 @@ def register_process():
     err_msg = None
     if not name or not username or not password or password != confirm:
         err_msg = 'Vui lòng nhập đầy đủ thông tin và xác nhận đúng mật khẩu.'
-    elif dao.tenDangNhapDaTonTai(username):
+    elif dao.ten_dang_nhap_da_ton_tai(username):
         err_msg = 'Tên đăng nhập đã tồn tại.'
     else:
-        dao.taoKhachHang(name, phone, username, password)
+        dao.tao_khach_hang(name, phone, username, password)
         return redirect('/login')
 
     return render_template('register.html', err_msg=err_msg)
 
 
 @app.route('/customer/bookings/check', methods=['post'])
-@customer_required
-def check_booking_view():
+@yeu_cau_khach_hang
+def kiem_tra_dat_can_ho():
     try:
-        rental_request = dao.guiYeuCauThue(
+        rental_request = dao.gui_yeu_cau_thue(
             current_user.maTK,
             request.form.get('maCH', ''),
             request.form.get('soNguoi', '')
@@ -145,18 +145,18 @@ def check_booking_view():
         flash(str(error), 'error')
     else:
         flash(f'Đã gửi yêu cầu thuê căn hộ {rental_request.maCH}.', 'success')
-    return redirect(url_for('index'))
+    return redirect(url_for('trang_chu'))
 
 
 @app.route('/owner/employees', methods=['get'])
-@owner_required
-def employees_view():
-    return render_template('owner/employees.html', employees=dao.layDanhSachNhanVien())
+@yeu_cau_chu
+def danh_sach_nhan_vien():
+    return render_template('owner/employees.html', employees=dao.lay_danh_sach_nhan_vien())
 
 
 @app.route('/owner/employees', methods=['post'])
-@owner_required
-def create_employee_view():
+@yeu_cau_chu
+def tao_nhan_vien_giao_dien():
     name = request.form.get('name', '').strip()
     phone = request.form.get('phone', '').strip()
     username = request.form.get('username', '').strip()
@@ -165,41 +165,41 @@ def create_employee_view():
 
     if not name or not username or not password or password != confirm:
         flash('Vui lòng nhập đầy đủ thông tin và xác nhận đúng mật khẩu.', 'error')
-    elif dao.tenDangNhapDaTonTai(username):
+    elif dao.ten_dang_nhap_da_ton_tai(username):
         flash('Tên đăng nhập đã tồn tại.', 'error')
     else:
-        dao.taoNhanVien(name, phone, username, password)
+        dao.tao_nhan_vien(name, phone, username, password)
         flash('Đã tạo tài khoản nhân viên.', 'success')
 
-    return redirect(url_for('employees_view'))
+    return redirect(url_for('danh_sach_nhan_vien'))
 
 
 @app.route('/owner/employees/<employee_id>/delete', methods=['post'])
-@owner_required
-def delete_employee_view(employee_id):
+@yeu_cau_chu
+def xoa_nhan_vien_giao_dien(employee_id):
     try:
-        dao.xoaNhanVien(employee_id)
+        dao.xoa_nhan_vien(employee_id)
     except ValueError as error:
         flash(str(error), 'error')
     else:
         flash('Đã xóa nhân viên và tài khoản đăng nhập.', 'success')
-    return redirect(url_for('employees_view'))
+    return redirect(url_for('danh_sach_nhan_vien'))
 
 
 @app.route('/owner/apartments', methods=['get'])
-@owner_required
-def apartments_view():
+@yeu_cau_chu
+def danh_sach_can_ho_chu_so_huu():
     return render_template(
         'owner/apartments.html',
-        apartments=dao.layDanhSachCanHoQuanLy()
+        apartments=dao.lay_danh_sach_can_ho_quan_ly()
     )
 
 
 @app.route('/owner/apartments', methods=['post'])
-@owner_required
-def create_apartment_view():
+@yeu_cau_chu
+def tao_can_ho_giao_dien():
     try:
-        apartment = dao.taoCanHo(
+        apartment = dao.tao_can_ho(
             ma_ch=request.form.get('maCH', ''),
             area=request.form.get('dienTich', ''),
             room_type=request.form.get('loaiPhong', ''),
@@ -209,23 +209,23 @@ def create_apartment_view():
         flash(str(error), 'error')
     else:
         flash(f'Đã thêm căn hộ {apartment.maCH}.', 'success')
-    return redirect(url_for('apartments_view'))
+    return redirect(url_for('danh_sach_can_ho_chu_so_huu'))
 
 
 @app.route('/owner/apartments/<ma_ch>/edit', methods=['get'])
-@owner_required
-def edit_apartment_view(ma_ch):
-    apartment = dao.timCanHo(ma_ch)
+@yeu_cau_chu
+def sua_can_ho_giao_dien(ma_ch):
+    apartment = dao.tim_can_ho(ma_ch)
     if apartment is None:
         abort(404)
     return render_template('owner/apartment_edit.html', apartment=apartment)
 
 
 @app.route('/owner/apartments/<ma_ch>/edit', methods=['post'])
-@owner_required
-def update_apartment_view(ma_ch):
+@yeu_cau_chu
+def cap_nhat_can_ho_giao_dien(ma_ch):
     try:
-        apartment = dao.capNhatCanHo(
+        apartment = dao.cap_nhat_can_ho(
             ma_ch=ma_ch,
             area=request.form.get('dienTich', ''),
             room_type=request.form.get('loaiPhong', ''),
@@ -233,22 +233,22 @@ def update_apartment_view(ma_ch):
         )
     except ValueError as error:
         flash(str(error), 'error')
-        return redirect(url_for('edit_apartment_view', ma_ch=ma_ch))
+        return redirect(url_for('sua_can_ho_giao_dien', ma_ch=ma_ch))
 
     flash(f'Đã cập nhật căn hộ {apartment.maCH}.', 'success')
-    return redirect(url_for('apartments_view'))
+    return redirect(url_for('danh_sach_can_ho_chu_so_huu'))
 
 
 @app.route('/owner/apartments/<ma_ch>/delete', methods=['post'])
-@owner_required
-def delete_apartment_view(ma_ch):
+@yeu_cau_chu
+def xoa_can_ho_giao_dien(ma_ch):
     try:
-        dao.xoaCanHo(ma_ch)
+        dao.xoa_can_ho(ma_ch)
     except ValueError as error:
         flash(str(error), 'error')
     else:
         flash(f'Đã xóa căn hộ {ma_ch}.', 'success')
-    return redirect(url_for('apartments_view'))
+    return redirect(url_for('danh_sach_can_ho_chu_so_huu'))
 
 
 @app.route(
@@ -256,27 +256,27 @@ def delete_apartment_view(ma_ch):
     methods=['get'],
     endpoint='employee_contracts_view'
 )
-@employee_required
-def nhapThongTin():
+@yeu_cau_nhan_vien
+def nhap_thong_tin():
     rule_error = None
     try:
-        max_tenants = dao.laySoNguoiToiDa()
+        max_tenants = dao.lay_so_nguoi_toi_da()
     except ValueError as error:
         max_tenants = None
         rule_error = str(error)
 
     return render_template(
         'employee/contracts.html',
-        apartments=dao.layCanHoTrong(),
-        customers=dao.layDanhSachKhachHang(),
-        contracts=dao.layDanhSachHopDong(),
-        rental_requests=dao.layDanhSachYeuCauThue(),
+        apartments=dao.lay_can_ho_trong(),
+        customers=dao.lay_danh_sach_khach_hang(),
+        contracts=dao.lay_danh_sach_hop_dong(),
+        rental_requests=dao.lay_danh_sach_yeu_cau_thue(),
         max_tenants=max_tenants,
         rule_error=rule_error
     )
 
 
-def hienThiKetQua(message=None, error=None, endpoint='employee_receipts_view'):
+def hien_thi_ket_qua(message=None, error=None, endpoint='employee_receipts_view'):
     if error is not None:
         flash(str(error), 'error')
     elif message is not None:
@@ -291,10 +291,10 @@ def hienThiKetQua(message=None, error=None, endpoint='employee_receipts_view'):
     methods=['post'],
     endpoint='create_contract_view'
 )
-@employee_required
-def themHopDong():
+@yeu_cau_nhan_vien
+def them_hop_dong():
     try:
-        contract = dao.themHopDong(
+        contract = dao.them_hop_dong(
             employee_account_id=current_user.maTK,
             apartment_id=request.form.get('maCH', ''),
             tenant_ids=request.form.getlist('maKH'),
@@ -304,8 +304,8 @@ def themHopDong():
             deposit=request.form.get('tienCoc', '')
         )
     except ValueError as error:
-        return hienThiKetQua(error=error, endpoint='employee_contracts_view')
-    return hienThiKetQua(
+        return hien_thi_ket_qua(error=error, endpoint='employee_contracts_view')
+    return hien_thi_ket_qua(
         message=f'Đã lập hợp đồng {contract.maHD}.',
         endpoint='employee_contracts_view'
     )
@@ -316,10 +316,10 @@ def themHopDong():
     methods=['post'],
     endpoint='accept_rental_request_view'
 )
-@employee_required
-def tiepNhanYeuCau(request_id):
+@yeu_cau_nhan_vien
+def tiep_nhan_yeu_cau(request_id):
     try:
-        contract = dao.tiepNhanYeuCauThue(
+        contract = dao.tiep_nhan_yeu_cau_thue(
             request_id=request_id,
             employee_account_id=current_user.maTK,
             start_date=request.form.get('ngayBatDau', ''),
@@ -328,8 +328,8 @@ def tiepNhanYeuCau(request_id):
             deposit=request.form.get('tienCoc', '')
         )
     except ValueError as error:
-        return hienThiKetQua(error=error, endpoint='employee_contracts_view')
-    return hienThiKetQua(
+        return hien_thi_ket_qua(error=error, endpoint='employee_contracts_view')
+    return hien_thi_ket_qua(
         message=f'Đã tiếp nhận yêu cầu và lập hợp đồng {contract.maHD}.',
         endpoint='employee_contracts_view'
     )
@@ -340,13 +340,13 @@ def tiepNhanYeuCau(request_id):
     methods=['post'],
     endpoint='reject_rental_request_view'
 )
-@employee_required
-def tuChoiYeuCau(request_id):
+@yeu_cau_nhan_vien
+def tu_choi_yeu_cau(request_id):
     try:
-        dao.tuChoiYeuCauThue(request_id)
+        dao.tu_choi_yeu_cau_thue(request_id)
     except ValueError as error:
-        return hienThiKetQua(error=error, endpoint='employee_contracts_view')
-    return hienThiKetQua(
+        return hien_thi_ket_qua(error=error, endpoint='employee_contracts_view')
+    return hien_thi_ket_qua(
         message='Đã từ chối yêu cầu thuê.',
         endpoint='employee_contracts_view'
     )
@@ -357,26 +357,26 @@ def tuChoiYeuCau(request_id):
     methods=['get'],
     endpoint='employee_receipts_view'
 )
-@employee_required
-def chonPhieuThu():
+@yeu_cau_nhan_vien
+def chon_phieu_thu():
     try:
-        receipts = dao.BoDieuKhienXacNhanThanhToan().layThongTin(current_user.maTK)
+        receipts = dao.BoDieuKhienXacNhanThanhToan().lay_thong_tin(current_user.maTK)
     except ValueError as error:
         flash(str(error), 'error')
         receipts = []
 
-    fee_types = dao.layDanhSachLoaiPhi()
+    fee_types = dao.lay_danh_sach_loai_phi()
     fee_prices = {}
     fee_price_errors = {}
     for fee in fee_types:
         try:
-            fee_prices[fee.maLoaiPhi] = dao.layDonGiaLoaiPhi(fee)
+            fee_prices[fee.maLoaiPhi] = dao.lay_don_gia_loai_phi(fee)
         except ValueError as error:
             fee_price_errors[fee.maLoaiPhi] = str(error)
 
     return render_template(
         'employee/receipts.html',
-        contracts=dao.layDanhSachHopDong(),
+        contracts=dao.lay_danh_sach_hop_dong(),
         fee_types=fee_types,
         fee_prices=fee_prices,
         fee_price_errors=fee_price_errors,
@@ -389,22 +389,22 @@ def chonPhieuThu():
     methods=['post'],
     endpoint='create_receipt_view'
 )
-@employee_required
-def nhapChiSo():
+@yeu_cau_nhan_vien
+def nhap_chi_so():
     quantities = {
         fee.maLoaiPhi: request.form.get(f'quantity_{fee.maLoaiPhi}', '0')
-        for fee in dao.layDanhSachLoaiPhi()
+        for fee in dao.lay_danh_sach_loai_phi()
     }
     try:
-        receipt = dao.lapPhieuThu(
+        receipt = dao.lap_phieu_thu(
             employee_account_id=current_user.maTK,
             contract_id=request.form.get('maHD', ''),
             billing_period=request.form.get('kyThu', ''),
             quantities=quantities
         )
     except ValueError as error:
-        return hienThiKetQua(error=error, endpoint='employee_receipts_view')
-    return hienThiKetQua(
+        return hien_thi_ket_qua(error=error, endpoint='employee_receipts_view')
+    return hien_thi_ket_qua(
         message=f'Đã lập phiếu thu {receipt.maPhieuThu}.',
         endpoint='employee_receipts_view'
     )
@@ -415,15 +415,15 @@ def nhapChiSo():
     methods=['post'],
     endpoint='confirm_receipt_payment_view'
 )
-@employee_required
-def xacNhanClick(receipt_id):
+@yeu_cau_nhan_vien
+def xac_nhan_click(receipt_id):
     try:
-        receipt = dao.BoDieuKhienXacNhanThanhToan().xacNhanThanhToan(
+        receipt = dao.BoDieuKhienXacNhanThanhToan().xac_nhan_thanh_toan(
             current_user.maTK, receipt_id
         )
     except ValueError as error:
-        return hienThiKetQua(error=error, endpoint='employee_receipts_view')
-    return hienThiKetQua(
+        return hien_thi_ket_qua(error=error, endpoint='employee_receipts_view')
+    return hien_thi_ket_qua(
         message=f'Đã xác nhận thanh toán phiếu thu {receipt.maPhieuThu}.',
         endpoint='employee_receipts_view'
     )
@@ -434,10 +434,10 @@ def xacNhanClick(receipt_id):
     methods=['get'],
     endpoint='customer_receipts_view'
 )
-@customer_required
-def chonTraCuu():
+@yeu_cau_khach_hang
+def chon_tra_cuu():
     try:
-        receipts = dao.layDanhSach(current_user.maTK)
+        receipts = dao.lay_danh_sach(current_user.maTK)
     except ValueError as error:
         flash(str(error), 'error')
         receipts = []
@@ -449,16 +449,16 @@ def chonTraCuu():
     methods=['post'],
     endpoint='request_receipt_payment_view'
 )
-@customer_required
-def thanhToanClick(receipt_id):
+@yeu_cau_khach_hang
+def thanh_toan_click(receipt_id):
     try:
-        receipt = dao.thanhToan(current_user.maTK, receipt_id)
+        receipt = dao.thanh_toan(current_user.maTK, receipt_id)
     except ValueError as error:
-        return hienThiKetQua(
+        return hien_thi_ket_qua(
             error=error,
             endpoint='customer_receipts_view'
         )
-    return hienThiKetQua(
+    return hien_thi_ket_qua(
         message=(
             f'Đã gửi yêu cầu thanh toán phiếu {receipt.maPhieuThu}; '
             'vui lòng chờ nhân viên xác nhận.'
@@ -472,11 +472,11 @@ def thanhToanClick(receipt_id):
     methods=['get'],
     endpoint='customer_contracts_view'
 )
-@customer_required
-def xemHopDong():
+@yeu_cau_khach_hang
+def xem_hop_dong():
     try:
-        contracts = dao.layHopDongCuaKhachHang(current_user.maTK)
-        rental_requests = dao.layYeuCauThueCuaKhachHang(current_user.maTK)
+        contracts = dao.lay_hop_dong_cua_khach_hang(current_user.maTK)
+        rental_requests = dao.lay_yeu_cau_thue_cua_khach_hang(current_user.maTK)
     except ValueError as error:
         flash(str(error), 'error')
         contracts = []
@@ -489,8 +489,8 @@ def xemHopDong():
 
 
 @login.user_loader
-def get_user(account_id):
-    return dao.timTaiKhoan(account_id)
+def lay_tai_khoan(account_id):
+    return dao.tim_tai_khoan(account_id)
 
 
 if __name__ == '__main__':

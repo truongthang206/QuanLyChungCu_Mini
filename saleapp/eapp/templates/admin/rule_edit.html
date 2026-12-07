@@ -11,7 +11,7 @@
 
 <section class="card mt-3">
     <div class="card-body">
-        <form method="post" action="{{ url_for('quy_dinh_view.suaQuyDinh', ma_qd=rule.maQD) }}">
+        <form method="post" action="{{ url_for('quy_dinh_view.sua_quy_dinh', ma_qd=rule.maQD) }}">
             <div class="mb-3">
                 <label class="form-label" for="maQD">Mã quy định</label>
                 <input class="form-control" id="maQD" value="{{ rule.maQD }}" readonly>

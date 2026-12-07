@@ -14,7 +14,7 @@
         }
     }
     '''
-def count_cart(cart):
+def dem_gio_hang(cart):
     total_amount, total_quantity = 0, 0
 
     if cart:

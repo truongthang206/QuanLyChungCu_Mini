@@ -14,7 +14,7 @@
 <section class="card mt-3">
     <div class="card-header">Thêm căn hộ</div>
     <div class="card-body">
-        <form method="post" action="{{ url_for('create_apartment_view') }}">
+        <form method="post" action="{{ url_for('tao_can_ho_giao_dien') }}">
             <div class="row g-3">
                 <div class="col-md-3">
                     <label class="form-label" for="maCH">Mã căn hộ</label>
@@ -64,9 +64,9 @@
             <td>{{ apartment.tinhTrang }}</td>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary"
-                   href="{{ url_for('edit_apartment_view', ma_ch=apartment.maCH) }}">Sửa</a>
+                   href="{{ url_for('sua_can_ho_giao_dien', ma_ch=apartment.maCH) }}">Sửa</a>
                 <form class="d-inline" method="post"
-                      action="{{ url_for('delete_apartment_view', ma_ch=apartment.maCH) }}"
+                      action="{{ url_for('xoa_can_ho_giao_dien', ma_ch=apartment.maCH) }}"
                       onsubmit="return confirm('Xóa căn hộ này?')">
                     <button class="btn btn-sm btn-danger" type="submit">Xóa</button>
                 </form>

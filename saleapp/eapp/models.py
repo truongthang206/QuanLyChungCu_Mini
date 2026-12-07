@@ -11,7 +11,7 @@ from sqlalchemy.types import TypeDecorator
 from eapp import app, db
 
 
-def normalize_account_value(value):
+def chuan_hoa_gia_tri_tai_khoan(value):
     normalized = unicodedata.normalize(
         'NFKD', str(value).replace('đ', 'd').replace('Đ', 'D')
     )
@@ -19,11 +19,11 @@ def normalize_account_value(value):
     return ''.join(character.lower() for character in normalized if character.isalnum())
 
 
-def generate_fee_type_id():
+def tao_ma_loai_phi():
     return f'LP{uuid.uuid4().hex[:18].upper()}'
 
 
-def generate_rule_id():
+def tao_ma_quy_dinh():
     return f'QD{uuid.uuid4().hex[:18].upper()}'
 
 
@@ -64,30 +64,30 @@ class TaiKhoan(db.Model, UserMixin):
         return self.maTK
 
     @property
-    def is_owner(self):
-        return normalize_account_value(self.vaiTro) in {'chuho', 'owner', 'admin', '1'}
+    def la_chu_so_huu(self):
+        return chuan_hoa_gia_tri_tai_khoan(self.vaiTro) in {'chuho', 'owner', 'admin', '1'}
 
     @property
-    def is_employee(self):
-        return normalize_account_value(self.vaiTro) in {'nhanvien', 'employee'}
+    def la_nhan_vien(self):
+        return chuan_hoa_gia_tri_tai_khoan(self.vaiTro) in {'nhanvien', 'employee'}
 
     @property
-    def is_customer(self):
-        return normalize_account_value(self.vaiTro) in {'khachhang', 'customer'}
+    def la_khach_hang(self):
+        return chuan_hoa_gia_tri_tai_khoan(self.vaiTro) in {'khachhang', 'customer'}
 
     @property
-    def has_supported_role(self):
-        return self.is_owner or self.is_employee or self.is_customer
+    def co_vai_tro_duoc_ho_tro(self):
+        return self.la_chu_so_huu or self.la_nhan_vien or self.la_khach_hang
 
     @property
-    def is_active(self):
-        return normalize_account_value(self.trangThai) in {
+    def dang_hoat_dong(self):
+        return chuan_hoa_gia_tri_tai_khoan(self.trangThai) in {
             'hoatdong', 'active', 'enabled', '1', 'true', 'danghoatdong'
         }
 
     @property
-    def is_admin(self):
-        return self.is_owner
+    def la_quan_tri_vien(self):
+        return self.la_chu_so_huu
 
     def __str__(self):
         return self.tenDangNhap
@@ -127,11 +127,11 @@ class PhieuThu(db.Model):
     )
 
     @classmethod
-    def kiemTraTonTai(cls, ma_hd, ky_thu):
+    def kiem_tra_ton_tai(cls, ma_hd, ky_thu):
         return cls.query.filter_by(maHD=ma_hd, kyThu=ky_thu).first() is not None
 
     @classmethod
-    def timPhieuThu(cls, contract_ids=None, receipt_id=None, trang_thai=None):
+    def tim_phieu_thu(cls, contract_ids=None, receipt_id=None, trang_thai=None):
         if receipt_id is not None:
             return db.session.get(cls, receipt_id)
 
@@ -147,7 +147,7 @@ class PhieuThu(db.Model):
         ).all()
 
     @classmethod
-    def taoPhieuThu(
+    def tao_phieu_thu(
         cls, ky_thu, tong_cong, trang_thai, nhan_vien, hop_dong, chi_tiet
     ):
         return cls(
@@ -160,20 +160,20 @@ class PhieuThu(db.Model):
             chi_tiet=chi_tiet
         )
 
-    def kiemTraTrangThai(self):
+    def kiem_tra_trang_thai(self):
         return self.trangThai
 
-    def capNhatChoXacNhan(self, trang_thai):
+    def cap_nhat_cho_xac_nhan(self, trang_thai):
         self.trangThai = trang_thai
 
-    def capNhatDaThanhToan(self, trang_thai):
+    def cap_nhat_da_thanh_toan(self, trang_thai):
         self.trangThai = trang_thai
 
-    def ghiNgayThu(self):
+    def ghi_ngay_thu(self):
         self.ngayThu = date.today()
 
     @classmethod
-    def _locDoanhThuTrongThang(cls, thang):
+    def _loc_doanh_thu_trong_thang(cls, thang):
         try:
             first_day = date.fromisoformat(f'{thang}-01')
         except (TypeError, ValueError) as error:
@@ -193,8 +193,8 @@ class PhieuThu(db.Model):
         return query
 
     @classmethod
-    def tongDoanhThu(cls, thang):
-        total = cls._locDoanhThuTrongThang(thang).with_entities(
+    def tong_doanh_thu(cls, thang):
+        total = cls._loc_doanh_thu_trong_thang(thang).with_entities(
             func.coalesce(func.sum(cls.tongCong), 0)
         ).scalar()
         return float(total or 0)
@@ -203,13 +203,13 @@ class PhieuThu(db.Model):
 class LoaiPhi(db.Model):
     __tablename__ = 'LoaiPhi'
 
-    maLoaiPhi = Column(String(20), primary_key=True, default=generate_fee_type_id)
+    maLoaiPhi = Column(String(20), primary_key=True, default=tao_ma_loai_phi)
     loaiPhi = Column(String(100), nullable=False)
     donGia = Column(Double, nullable=False, default=0)
 
     chi_tiet = relationship('ChiTietPhieuThu', back_populates='loai_phi')
 
-    def layDonGia(self):
+    def lay_don_gia(self):
         return float(self.donGia)
 
     def __str__(self):
@@ -230,7 +230,7 @@ class ChiTietPhieuThu(db.Model):
     loai_phi = relationship('LoaiPhi', back_populates='chi_tiet')
 
     @classmethod
-    def taoChiTiet(cls, loai_phi, so_luong, don_gia):
+    def tao_chi_tiet(cls, loai_phi, so_luong, don_gia):
         return cls(
             loai_phi=loai_phi,
             soLuong=so_luong,
@@ -259,21 +259,21 @@ class HopDong(db.Model):
     )
 
     @classmethod
-    def timHopDong(cls, ma_hd):
+    def tim_hop_dong(cls, ma_hd):
         return db.session.get(cls, ma_hd)
 
-    def kiemTraKyCuoi(self, ky_thu):
+    def kiem_tra_ky_cuoi(self, ky_thu):
         if self.ngayKetThuc is None:
             return False
         return ky_thu == self.ngayKetThuc.strftime('%Y-%m')
 
-    def ketThucHopDong(self, giai_phong_can_ho=True):
+    def ket_thuc_hop_dong(self, giai_phong_can_ho=True):
         self.trangThai = 'Đã kết thúc'
         if giai_phong_can_ho and self.can_ho is not None:
             self.can_ho.tinhTrang = 'Trống'
 
     @classmethod
-    def layHDSapHetHan(cls, so_ngay=5, ngay_hien_tai=None):
+    def lay_hd_sap_het_han(cls, so_ngay=5, ngay_hien_tai=None):
         if so_ngay < 0:
             raise ValueError('Khoảng thời gian tìm hợp đồng không hợp lệ.')
 
@@ -286,7 +286,7 @@ class HopDong(db.Model):
         ).order_by(cls.ngayKetThuc, cls.maHD).all()
 
     @classmethod
-    def demTinhTrangHan(cls, ngay_hien_tai=None):
+    def dem_tinh_trang_han(cls, ngay_hien_tai=None):
         ngay_hien_tai = ngay_hien_tai or date.today()
         query = cls.query
         return [
@@ -309,7 +309,7 @@ class HopDong(db.Model):
         ]
 
     @staticmethod
-    def tinhNgayKetThuc(ngay_bat_dau, thoi_han_thang):
+    def tinh_ngay_ket_thuc(ngay_bat_dau, thoi_han_thang):
         month_index = ngay_bat_dau.month - 1 + thoi_han_thang
         year = ngay_bat_dau.year + month_index // 12
         month = month_index % 12 + 1
@@ -320,14 +320,14 @@ class HopDong(db.Model):
         return date(year, month, day)
 
     @classmethod
-    def taoHopDong(
+    def tao_hop_dong(
         cls, nhan_vien, can_ho, ngay_bat_dau, thoi_han_thang,
         gia_thue, tien_coc
     ):
         return cls(
             maHD=f'HD{uuid.uuid4().hex[:12].upper()}',
             ngayBatDau=ngay_bat_dau,
-            ngayKetThuc=cls.tinhNgayKetThuc(ngay_bat_dau, thoi_han_thang),
+            ngayKetThuc=cls.tinh_ngay_ket_thuc(ngay_bat_dau, thoi_han_thang),
             giaThue=gia_thue,
             tienCoc=tien_coc,
             trangThai='Đang thuê',
@@ -346,14 +346,14 @@ class CanHo(db.Model):
 
     hop_dong = relationship('HopDong', back_populates='can_ho')
 
-    def layTinhTrang(self):
+    def lay_tinh_trang(self):
         return self.tinhTrang
 
-    def doiTinhTrang(self):
+    def doi_tinh_trang(self):
         self.tinhTrang = 'Đang thuê'
 
     @classmethod
-    def demTinhTrang(cls):
+    def dem_tinh_trang(cls):
         return db.session.query(
             cls.tinhTrang, func.count(cls.maCH)
         ).group_by(cls.tinhTrang).order_by(cls.tinhTrang).all()
@@ -390,7 +390,7 @@ class ChiTietHopDong(db.Model):
     hop_dong = relationship('HopDong', back_populates='chi_tiet')
 
     @classmethod
-    def taoChiTiet(cls, hop_dong, ds_nguoi_thue):
+    def tao_chi_tiet(cls, hop_dong, ds_nguoi_thue):
         return [
             cls(maKH=ma_kh, ngayKy=date.today(), hop_dong=hop_dong)
             for ma_kh in ds_nguoi_thue
@@ -414,13 +414,13 @@ class ChuHo(db.Model):
 class QuyDinh(db.Model):
     __tablename__ = 'QuyDinh'
 
-    maQD = Column(String(20), primary_key=True, default=generate_rule_id)
+    maQD = Column(String(20), primary_key=True, default=tao_ma_quy_dinh)
     key = Column(String(100), nullable=False, unique=True)
     value = Column(String(255), nullable=False)
     moTa = Column(String(255))
 
     @classmethod
-    def laySoNguoiToiDa(cls):
+    def lay_so_nguoi_toi_da(cls):
         rule = cls.query.filter_by(key='soNguoiToiDa').first()
         if rule is None:
             raise ValueError('Chưa cấu hình QuyDinh với key soNguoiToiDa.')

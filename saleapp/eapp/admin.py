@@ -14,13 +14,13 @@ from eapp.models import (
     LoaiPhi,
     QuyDinh,
     TaiKhoan,
-    generate_fee_type_id,
+    tao_ma_loai_phi,
 )
 
 
 class TrangChuQuanTri(AdminIndexView):
     def is_accessible(self) -> bool:
-        return current_user.is_authenticated and current_user.is_admin
+        return current_user.is_authenticated and current_user.la_quan_tri_vien
 
     def is_visible(self) -> bool:
         return False
@@ -30,7 +30,7 @@ class TrangChuQuanTri(AdminIndexView):
 
     @expose('/')
     def index(self):
-        return self.render('admin/index.html', stats=dao.layDuLieuTongQuan())
+        return self.render('admin/index.html', stats=dao.lay_du_lieu_tong_quan())
 
 
 admin = Admin(app=app, name='Chung Cư Cao Cấp', index_view=TrangChuQuanTri())
@@ -39,10 +39,10 @@ admin.add_link(MenuLink(name='Home', url='/'))
 
 class QuanTriDaXacThuc(ModelView):
     def is_accessible(self) -> bool:
-        return current_user.is_authenticated and current_user.is_admin
+        return current_user.is_authenticated and current_user.la_quan_tri_vien
 
 
-def _validate_non_negative_number(form, field):
+def _kiem_tra_so_khong_am(form, field):
     try:
         value = float(field.data)
     except (TypeError, ValueError) as error:
@@ -51,10 +51,10 @@ def _validate_non_negative_number(form, field):
         raise ValidationError('Giá trị phải là số không âm hợp lệ.')
 
 
-def _validate_fee_rule_value(form, field):
+def _kiem_tra_gia_tri_quy_dinh_loai_phi(form, field):
     fee_id = form.key.data
     if fee_id and db.session.get(LoaiPhi, fee_id) is not None:
-        _validate_non_negative_number(form, field)
+        _kiem_tra_so_khong_am(form, field)
 
 
 class QuanTriLoaiPhi(QuanTriDaXacThuc):
@@ -63,7 +63,7 @@ class QuanTriLoaiPhi(QuanTriDaXacThuc):
 
     def on_model_change(self, form, model, is_created):
         if not model.maLoaiPhi:
-            model.maLoaiPhi = generate_fee_type_id()
+            model.maLoaiPhi = tao_ma_loai_phi()
 
         rule = QuyDinh.query.filter_by(key=model.maLoaiPhi).first()
         if rule is None:
@@ -82,7 +82,7 @@ class QuanTriLoaiPhi(QuanTriDaXacThuc):
 
 
 class QuanTriQuyDinh(QuanTriDaXacThuc):
-    form_args = {'value': {'validators': [_validate_fee_rule_value]}}
+    form_args = {'value': {'validators': [_kiem_tra_gia_tri_quy_dinh_loai_phi]}}
 
     def on_model_change(self, form, model, is_created):
         fee = db.session.get(LoaiPhi, model.key)
@@ -92,7 +92,7 @@ class QuanTriQuyDinh(QuanTriDaXacThuc):
 
 class GiaoDienQuanTriXacThuc(BaseView):
     def is_accessible(self) -> bool:
-        return current_user.is_authenticated and current_user.is_admin
+        return current_user.is_authenticated and current_user.la_quan_tri_vien
 
 
 class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
@@ -100,13 +100,13 @@ class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
     def index(self):
         return self.render(
             'admin/apartments.html',
-            apartments=dao.layDanhSachCanHoQuanLy()
+            apartments=dao.lay_danh_sach_can_ho_quan_ly()
         )
 
     @expose('/them/', methods=['POST'])
-    def themCanHo(self):
+    def them_can_ho(self):
         try:
-            apartment = dao.taoCanHo(
+            apartment = dao.tao_can_ho(
                 ma_ch=request.form.get('maCH', ''),
                 area=request.form.get('dienTich', ''),
                 room_type=request.form.get('loaiPhong', ''),
@@ -119,15 +119,15 @@ class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
         return redirect(url_for('can_ho_view.index'))
 
     @expose('/<ma_ch>/sua/', methods=['GET', 'POST'])
-    def suaCanHo(self, ma_ch):
+    def sua_can_ho(self, ma_ch):
         if request.method == 'GET':
-            apartment = dao.timCanHo(ma_ch)
+            apartment = dao.tim_can_ho(ma_ch)
             if apartment is None:
                 abort(404)
             return self.render('admin/apartment_edit.html', apartment=apartment)
 
         try:
-            apartment = dao.capNhatCanHo(
+            apartment = dao.cap_nhat_can_ho(
                 ma_ch=ma_ch,
                 area=request.form.get('dienTich', ''),
                 room_type=request.form.get('loaiPhong', ''),
@@ -135,15 +135,15 @@ class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
             )
         except ValueError as error:
             flash(str(error), 'error')
-            return redirect(url_for('can_ho_view.suaCanHo', ma_ch=ma_ch))
+            return redirect(url_for('can_ho_view.sua_can_ho', ma_ch=ma_ch))
 
         flash(f'Đã cập nhật căn hộ {apartment.maCH}.', 'success')
         return redirect(url_for('can_ho_view.index'))
 
     @expose('/<ma_ch>/xoa/', methods=['POST'])
-    def xoaCanHo(self, ma_ch):
+    def xoa_can_ho(self, ma_ch):
         try:
-            dao.xoaCanHo(ma_ch)
+            dao.xoa_can_ho(ma_ch)
         except ValueError as error:
             flash(str(error), 'error')
         else:
@@ -156,13 +156,13 @@ class GiaoDienQuanLyQuyDinh(GiaoDienQuanTriXacThuc):
     def index(self):
         return self.render(
             'admin/rules.html',
-            rules=dao.layDanhSachQuyDinh()
+            rules=dao.lay_danh_sach_quy_dinh()
         )
 
     @expose('/them/', methods=['POST'])
-    def themQuyDinh(self):
+    def them_quy_dinh(self):
         try:
-            rule = dao.taoQuyDinh(
+            rule = dao.tao_quy_dinh(
                 request.form.get('key', ''),
                 request.form.get('value', ''),
                 request.form.get('moTa', '')
@@ -174,15 +174,15 @@ class GiaoDienQuanLyQuyDinh(GiaoDienQuanTriXacThuc):
         return redirect(url_for('quy_dinh_view.index'))
 
     @expose('/<ma_qd>/sua/', methods=['GET', 'POST'])
-    def suaQuyDinh(self, ma_qd):
+    def sua_quy_dinh(self, ma_qd):
         if request.method == 'GET':
-            rule = dao.timQuyDinh(ma_qd)
+            rule = dao.tim_quy_dinh(ma_qd)
             if rule is None:
                 abort(404)
             return self.render('admin/rule_edit.html', rule=rule)
 
         try:
-            rule = dao.capNhatQuyDinh(
+            rule = dao.cap_nhat_quy_dinh(
                 ma_qd,
                 request.form.get('key', ''),
                 request.form.get('value', ''),
@@ -190,15 +190,15 @@ class GiaoDienQuanLyQuyDinh(GiaoDienQuanTriXacThuc):
             )
         except ValueError as error:
             flash(str(error), 'error')
-            return redirect(url_for('quy_dinh_view.suaQuyDinh', ma_qd=ma_qd))
+            return redirect(url_for('quy_dinh_view.sua_quy_dinh', ma_qd=ma_qd))
 
         flash(f'Đã cập nhật quy định {rule.key}.', 'success')
         return redirect(url_for('quy_dinh_view.index'))
 
     @expose('/<ma_qd>/xoa/', methods=['POST'])
-    def xoaQuyDinh(self, ma_qd):
+    def xoa_quy_dinh(self, ma_qd):
         try:
-            dao.xoaQuyDinh(ma_qd)
+            dao.xoa_quy_dinh(ma_qd)
         except ValueError as error:
             flash(str(error), 'error')
         else:
@@ -209,12 +209,12 @@ class GiaoDienQuanLyQuyDinh(GiaoDienQuanTriXacThuc):
 class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
-        fee_types = dao.layDanhSachLoaiPhi()
+        fee_types = dao.lay_danh_sach_loai_phi()
         fee_prices = {}
         fee_price_errors = {}
         for fee in fee_types:
             try:
-                fee_prices[fee.maLoaiPhi] = dao.layDonGiaLoaiPhi(fee)
+                fee_prices[fee.maLoaiPhi] = dao.lay_don_gia_loai_phi(fee)
             except ValueError as error:
                 fee_price_errors[fee.maLoaiPhi] = str(error)
         return self.render(
@@ -225,9 +225,9 @@ class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
         )
 
     @expose('/them/', methods=['POST'])
-    def themLoaiPhi(self):
+    def them_loai_phi(self):
         try:
-            fee = dao.taoLoaiPhi(request.form.get('loaiPhi', ''))
+            fee = dao.tao_loai_phi(request.form.get('loaiPhi', ''))
         except ValueError as error:
             flash(str(error), 'error')
         else:
@@ -239,13 +239,13 @@ class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
         return redirect(url_for('loai_phi_view.index'))
 
     @expose('/<ma_loai_phi>/sua/', methods=['GET', 'POST'])
-    def suaLoaiPhi(self, ma_loai_phi):
+    def sua_loai_phi(self, ma_loai_phi):
         if request.method == 'GET':
-            fee = dao.timLoaiPhi(ma_loai_phi)
+            fee = dao.tim_loai_phi(ma_loai_phi)
             if fee is None:
                 abort(404)
             try:
-                fee_price = dao.layDonGiaLoaiPhi(fee)
+                fee_price = dao.lay_don_gia_loai_phi(fee)
             except ValueError:
                 fee_price = None
             return self.render(
@@ -255,14 +255,14 @@ class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
             )
 
         try:
-            fee = dao.capNhatLoaiPhi(
+            fee = dao.cap_nhat_loai_phi(
                 ma_loai_phi,
                 request.form.get('loaiPhi', '')
             )
         except ValueError as error:
             flash(str(error), 'error')
             return redirect(url_for(
-                'loai_phi_view.suaLoaiPhi',
+                'loai_phi_view.sua_loai_phi',
                 ma_loai_phi=ma_loai_phi
             ))
 
@@ -270,9 +270,9 @@ class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
         return redirect(url_for('loai_phi_view.index'))
 
     @expose('/<ma_loai_phi>/xoa/', methods=['POST'])
-    def xoaLoaiPhi(self, ma_loai_phi):
+    def xoa_loai_phi(self, ma_loai_phi):
         try:
-            dao.xoaLoaiPhi(ma_loai_phi)
+            dao.xoa_loai_phi(ma_loai_phi)
         except ValueError as error:
             flash(str(error), 'error')
         else:
@@ -283,22 +283,22 @@ class GiaoDienQuanLyLoaiPhi(GiaoDienQuanTriXacThuc):
 class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
-        return self.hienThiTaiKhoan()
+        return self.hien_thi_tai_khoan()
 
-    def hienThiTaiKhoan(self):
+    def hien_thi_tai_khoan(self):
         return self.render(
             'admin/accounts.html',
             accounts=TaiKhoan.query.order_by(TaiKhoan.tenDangNhap).all()
         )
 
     @expose('/nhan-vien/them/', methods=['post'])
-    def themNhanVien(self):
+    def them_nhan_vien(self):
         try:
             password = request.form.get('password', '')
             confirm = request.form.get('confirm', '')
             if password != confirm:
                 raise ValueError('Mật khẩu xác nhận không khớp.')
-            employee = dao.taoNhanVien(
+            employee = dao.tao_nhan_vien(
                 name=request.form.get('name', ''),
                 phone=request.form.get('phone', ''),
                 username=request.form.get('username', ''),
@@ -311,9 +311,9 @@ class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
         return redirect(url_for('tai_khoan_view.index'))
 
     @expose('/nhan-vien/<employee_id>/sua/', methods=['post'])
-    def suaNhanVien(self, employee_id):
+    def sua_nhan_vien(self, employee_id):
         try:
-            employee = dao.capNhatNhanVien(
+            employee = dao.cap_nhat_nhan_vien(
                 employee_id=employee_id,
                 name=request.form.get('name', ''),
                 phone=request.form.get('phone', ''),
@@ -327,9 +327,9 @@ class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
         return redirect(url_for('tai_khoan_view.index'))
 
     @expose('/nhan-vien/<employee_id>/xoa/', methods=['post'])
-    def xoaNhanVien(self, employee_id):
+    def xoa_nhan_vien(self, employee_id):
         try:
-            dao.xoaNhanVien(employee_id)
+            dao.xoa_nhan_vien(employee_id)
         except ValueError as error:
             flash(str(error), 'error')
         else:
@@ -337,9 +337,9 @@ class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
         return redirect(url_for('tai_khoan_view.index'))
 
     @expose('/khach-hang/<customer_id>/sua/', methods=['post'])
-    def suaKhachHang(self, customer_id):
+    def sua_khach_hang(self, customer_id):
         try:
-            customer = dao.capNhatKhachHang(
+            customer = dao.cap_nhat_khach_hang(
                 customer_id=customer_id,
                 name=request.form.get('name', ''),
                 phone=request.form.get('phone', ''),
@@ -353,9 +353,9 @@ class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
         return redirect(url_for('tai_khoan_view.index'))
 
     @expose('/khach-hang/<customer_id>/xoa/', methods=['post'])
-    def xoaKhachHang(self, customer_id):
+    def xoa_khach_hang(self, customer_id):
         try:
-            dao.xoaKhachHang(customer_id)
+            dao.xoa_khach_hang(customer_id)
         except ValueError as error:
             flash(str(error), 'error')
         else:
@@ -366,19 +366,19 @@ class GiaoDienQuanLyTaiKhoan(GiaoDienQuanTriXacThuc):
 class GiaoDienThongKe(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
-        return self.chonNam()
+        return self.chon_nam()
 
-    def chonNam(self):
+    def chon_nam(self):
         nam = request.args.get('nam', str(date.today().year))
         error = None
         try:
-            du_lieu_thong_ke = dao.BoDieuKhienThongKe().layThongKeTongQuan(nam)
+            du_lieu_thong_ke = dao.BoDieuKhienThongKe().lay_thong_ke_tong_quan(nam)
         except ValueError as exception:
             error = str(exception)
             du_lieu_thong_ke = None
-        return self.hienThiBaoCao(du_lieu_thong_ke, nam, error)
+        return self.hien_thi_bao_cao(du_lieu_thong_ke, nam, error)
 
-    def hienThiBaoCao(self, du_lieu_thong_ke, nam, error=None):
+    def hien_thi_bao_cao(self, du_lieu_thong_ke, nam, error=None):
         return self.render(
             'admin/stats.html',
             duLieuThongKe=du_lieu_thong_ke,

@@ -12,7 +12,7 @@
 <section class="card mt-3">
     <div class="card-header">Thêm quy định</div>
     <div class="card-body">
-        <form method="post" action="{{ url_for('quy_dinh_view.themQuyDinh') }}">
+        <form method="post" action="{{ url_for('quy_dinh_view.them_quy_dinh') }}">
             <div class="row g-3">
                 <div class="col-md-3">
                     <label class="form-label" for="key">Tên</label>
@@ -53,9 +53,9 @@
             <td>{{ rule.moTa or '' }}</td>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary"
-                   href="{{ url_for('quy_dinh_view.suaQuyDinh', ma_qd=rule.maQD) }}">Sửa</a>
+                   href="{{ url_for('quy_dinh_view.sua_quy_dinh', ma_qd=rule.maQD) }}">Sửa</a>
                 <form class="d-inline" method="post"
-                      action="{{ url_for('quy_dinh_view.xoaQuyDinh', ma_qd=rule.maQD) }}"
+                      action="{{ url_for('quy_dinh_view.xoa_quy_dinh', ma_qd=rule.maQD) }}"
                       onsubmit="return confirm('Xóa quy định này?')">
                     <button class="btn btn-sm btn-danger" type="submit">Xóa</button>
                 </form>

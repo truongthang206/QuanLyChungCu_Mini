@@ -12,7 +12,7 @@
 <section class="card mt-3">
     <div class="card-body">
         <form method="post"
-              action="{{ url_for('loai_phi_view.suaLoaiPhi', ma_loai_phi=fee.maLoaiPhi) }}">
+              action="{{ url_for('loai_phi_view.sua_loai_phi', ma_loai_phi=fee.maLoaiPhi) }}">
             <div class="mb-3">
                 <label class="form-label" for="maLoaiPhi">Mã loại phí</label>
                 <input class="form-control" id="maLoaiPhi" value="{{ fee.maLoaiPhi }}" readonly>

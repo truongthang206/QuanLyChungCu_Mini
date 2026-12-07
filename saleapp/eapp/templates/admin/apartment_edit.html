@@ -11,7 +11,7 @@
 
 <section class="card mt-3">
     <div class="card-body">
-        <form method="post" action="{{ url_for('can_ho_view.suaCanHo', ma_ch=apartment.maCH) }}">
+        <form method="post" action="{{ url_for('can_ho_view.sua_can_ho', ma_ch=apartment.maCH) }}">
             <div class="mb-3">
                 <label class="form-label" for="maCH">Mã căn hộ</label>
                 <input class="form-control" id="maCH" value="{{ apartment.maCH }}" readonly>

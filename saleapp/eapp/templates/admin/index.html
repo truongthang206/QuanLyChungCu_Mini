@@ -7,7 +7,7 @@
 <div class="alert alert-info mt-2">
     Xin chào
     <span class="text-success">
-        {% if current_user.is_owner and current_user.chu_ho %}
+        {% if current_user.la_chu_so_huu and current_user.chu_ho %}
             {{ current_user.chu_ho.hoTen }}
         {% else %}
             {{ current_user.tenDangNhap }}
