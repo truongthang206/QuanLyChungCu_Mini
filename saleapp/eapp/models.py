@@ -423,7 +423,7 @@ class QuyDinh(db.Model):
     def lay_so_nguoi_toi_da(cls):
         rule = cls.query.filter_by(key='soNguoiToiDa').first()
         if rule is None:
-            raise ValueError('Chưa cấu hình QuyDinh với key soNguoiToiDa.')
+            raise ValueError('Chưa thiết lập số người quy định của phòng')
         try:
             maximum = int(rule.value)
         except (TypeError, ValueError) as error:

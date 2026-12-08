@@ -11,14 +11,6 @@
 </div>
 {% endfor %}
 
-{% if la_khach_hang and booking_rule_error %}
-<div class="alert alert-danger mt-2">{{ booking_rule_error }}</div>
-{% elif la_khach_hang %}
-<div class="alert alert-info mt-2">
-    Số người tối đa: {{ max_tenants }} người.
-</div>
-{% endif %}
-
 <form class="row g-2 mt-2 mb-3" method="get" action="/">
     <div class="col">
         <input class="form-control" type="text" name="kw" value="{{ keyword }}"
@@ -50,11 +42,11 @@
             <td>{{ apartment.tinhTrang }}</td>
             {% if la_khach_hang %}
             <td>
-                {% if apartment.maCH in available_apartment_ids and not booking_rule_error %}
+                {% if apartment.maCH in available_apartment_ids %}
                 <form class="d-flex gap-2" method="post" action="{{ url_for('kiem_tra_dat_can_ho') }}">
                     <input type="hidden" name="maCH" value="{{ apartment.maCH }}">
                     <input class="form-control" type="number" name="soNguoi" min="1"
-                           max="{{ max_tenants }}" placeholder="Số người" required>
+                           placeholder="Số người" required>
                     <button class="btn btn-primary text-nowrap" type="submit">Gửi yêu cầu thuê</button>
                 </form>
                 {% else %}

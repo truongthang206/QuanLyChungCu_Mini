@@ -53,16 +53,10 @@ def trang_chu():
     page_size = app.config['PAGE_SIZE']
     la_khach_hang = current_user.is_authenticated and current_user.la_khach_hang
     available_apartment_ids = set()
-    max_tenants = None
-    booking_rule_error = None
     if la_khach_hang:
         available_apartment_ids = {
             apartment.maCH for apartment in dao.lay_can_ho_trong()
         }
-        try:
-            max_tenants = dao.lay_so_nguoi_toi_da()
-        except ValueError as error:
-            booking_rule_error = str(error)
 
     return render_template(
         'index.html',
@@ -71,9 +65,7 @@ def trang_chu():
         page=page,
         pages=max(math.ceil(dao.dem_so_can_ho(kw=keyword) / page_size), 1),
         la_khach_hang=la_khach_hang,
-        available_apartment_ids=available_apartment_ids,
-        max_tenants=max_tenants,
-        booking_rule_error=booking_rule_error
+        available_apartment_ids=available_apartment_ids
     )
 
 
