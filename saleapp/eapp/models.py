@@ -4,7 +4,7 @@ import unicodedata
 import uuid
 
 from flask_login import UserMixin
-from sqlalchemy import Column, Date, Double, ForeignKey, String, func, or_
+from sqlalchemy import Boolean, Column, Date, Double, ForeignKey, String, func, or_
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import TypeDecorator
 
@@ -206,6 +206,7 @@ class LoaiPhi(db.Model):
     maLoaiPhi = Column(String(20), primary_key=True, default=tao_ma_loai_phi)
     loaiPhi = Column(String(100), nullable=False)
     donGia = Column(Double, nullable=False, default=0)
+    daAn = Column(Boolean, nullable=False, default=False)
 
     chi_tiet = relationship('ChiTietPhieuThu', back_populates='loai_phi')
 

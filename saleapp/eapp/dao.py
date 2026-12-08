@@ -285,11 +285,12 @@ def lay_danh_sach_khach_hang():
 
 
 def lay_danh_sach_hop_dong():
+    dong_bo_trang_thai_hop_dong_het_han()
     return HopDong.query.order_by(HopDong.ngayBatDau.desc()).all()
 
 
 def lay_danh_sach_loai_phi():
-    return LoaiPhi.query.order_by(LoaiPhi.loaiPhi).all()
+    return LoaiPhi.query.filter_by(daAn=False).order_by(LoaiPhi.loaiPhi).all()
 
 
 def lay_don_gia_loai_phi(fee):
@@ -312,7 +313,7 @@ def lay_don_gia_loai_phi(fee):
 
 
 def tim_loai_phi(ma_loai_phi):
-    return db.session.get(LoaiPhi, ma_loai_phi)
+    return LoaiPhi.query.filter_by(maLoaiPhi=ma_loai_phi, daAn=False).first()
 
 
 def tao_loai_phi(name):
@@ -342,7 +343,7 @@ def tao_loai_phi(name):
 
 def cap_nhat_loai_phi(ma_loai_phi, name):
     fee = db.session.get(LoaiPhi, ma_loai_phi)
-    if fee is None:
+    if fee is None or fee.daAn:
         raise ValueError('Không tìm thấy loại phí.')
 
     name = (name or '').strip()
@@ -383,15 +384,19 @@ def _kiem_tra_gia_tri_don_gia(value, fee_name):
 
 def xoa_loai_phi(ma_loai_phi):
     fee = db.session.get(LoaiPhi, ma_loai_phi)
-    if fee is None:
+    if fee is None or fee.daAn:
         raise ValueError('Không tìm thấy loại phí.')
-    if ChiTietPhieuThu.query.filter_by(maLoaiPhi=ma_loai_phi).first() is not None:
-        raise ValueError('Không thể xóa loại phí đã được sử dụng trong phiếu thu.')
 
     rule = QuyDinh.query.filter_by(key=ma_loai_phi).first()
     if rule is not None:
         db.session.delete(rule)
-    db.session.delete(fee)
+    da_duoc_dung_trong_phieu_thu = (
+        ChiTietPhieuThu.query.filter_by(maLoaiPhi=ma_loai_phi).first() is not None
+    )
+    if da_duoc_dung_trong_phieu_thu:
+        fee.daAn = True
+    else:
+        db.session.delete(fee)
     try:
         db.session.commit()
     except IntegrityError as error:
@@ -448,40 +453,55 @@ def _dong_bo_tong_cong_phieu_thu(receipts):
     return receipts
 
 
-def _cap_nhat_hop_dong_da_thanh_toan_ky_cuoi(receipts):
-    contracts_to_close = {}
-    for receipt in receipts:
-        contract = receipt.hop_dong
-        if (
-            chuan_hoa_gia_tri_tai_khoan(receipt.trangThai)
+def dong_bo_trang_thai_hop_dong_het_han(ngay_hien_tai=None):
+    ngay_hien_tai = ngay_hien_tai or date.today()
+    ds_hop_dong_het_han = HopDong.query.filter(
+        HopDong.ngayKetThuc.isnot(None),
+        HopDong.ngayKetThuc < ngay_hien_tai
+    ).all()
+    da_cap_nhat = False
+
+    for hop_dong in ds_hop_dong_het_han:
+        if chuan_hoa_gia_tri_tai_khoan(hop_dong.trangThai) in ACTIVE_CONTRACT_STATUSES:
+            hop_dong.trangThai = 'Hết hạn'
+            da_cap_nhat = True
+
+    for hop_dong in ds_hop_dong_het_han:
+        ky_thu_cuoi = hop_dong.ngayKetThuc.strftime('%Y-%m')
+        ky_cuoi_da_thanh_toan = any(
+            phieu_thu.kyThu == ky_thu_cuoi
+            and chuan_hoa_gia_tri_tai_khoan(phieu_thu.trangThai)
             == chuan_hoa_gia_tri_tai_khoan(PAID_RECEIPT_STATUS)
-            and contract is not None
-            and chuan_hoa_gia_tri_tai_khoan(contract.trangThai) in ACTIVE_CONTRACT_STATUSES
-            and contract.kiem_tra_ky_cuoi(receipt.kyThu)
+            for phieu_thu in hop_dong.phieu_thu
+        )
+        can_ho = hop_dong.can_ho
+        if (
+            ky_cuoi_da_thanh_toan
+            and can_ho is not None
+            and chuan_hoa_gia_tri_tai_khoan(can_ho.tinhTrang) == 'dangthue'
+            and not any(
+                hop_dong_khac.maHD != hop_dong.maHD
+                and chuan_hoa_gia_tri_tai_khoan(hop_dong_khac.trangThai)
+                in ACTIVE_CONTRACT_STATUSES
+                for hop_dong_khac in can_ho.hop_dong
+            )
         ):
-            contracts_to_close[contract.maHD] = contract
+            can_ho.tinhTrang = 'Trống'
+            da_cap_nhat = True
 
-    if not contracts_to_close:
-        return False
-
-    completed_contract_ids = set(contracts_to_close)
-    for contract in contracts_to_close.values():
-        has_other_active_contract = contract.can_ho is not None and any(
-            other.maHD not in completed_contract_ids
-            and chuan_hoa_gia_tri_tai_khoan(other.trangThai) in ACTIVE_CONTRACT_STATUSES
-            for other in contract.can_ho.hop_dong
-        )
-        contract.ket_thuc_hop_dong(
-            giai_phong_can_ho=not has_other_active_contract
-        )
-    return True
+    if da_cap_nhat:
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            raise
+    return da_cap_nhat
 
 
 def lay_danh_sach_phieu_thu():
+    dong_bo_trang_thai_hop_dong_het_han()
     receipts = PhieuThu.tim_phieu_thu()
     receipts = _dong_bo_tong_cong_phieu_thu(receipts)
-    if _cap_nhat_hop_dong_da_thanh_toan_ky_cuoi(receipts):
-        db.session.commit()
     return receipts
 
 
@@ -498,6 +518,7 @@ def _lay_ma_hop_dong_khach_hang(account_id):
 
 
 def lay_hop_dong_cua_khach_hang(account_id):
+    dong_bo_trang_thai_hop_dong_het_han()
     contract_ids = _lay_ma_hop_dong_khach_hang(account_id)
     if not contract_ids:
         return []
@@ -507,6 +528,7 @@ def lay_hop_dong_cua_khach_hang(account_id):
 
 
 def lay_danh_sach(account_id):
+    dong_bo_trang_thai_hop_dong_het_han()
     contract_ids = _lay_ma_hop_dong_khach_hang(account_id)
     if not contract_ids:
         return []
@@ -519,6 +541,7 @@ def lay_phieu_thu_khach_hang(account_id):
 
 
 def lay_thong_tin(contract_id, billing_period):
+    dong_bo_trang_thai_hop_dong_het_han()
     contract = HopDong.tim_hop_dong(contract_id)
     if contract is None:
         raise ValueError('Không tìm thấy hợp đồng.')
@@ -532,14 +555,16 @@ def lay_thong_tin(contract_id, billing_period):
     if PhieuThu.kiem_tra_ton_tai(contract_id, billing_period):
         raise ValueError('Hợp đồng đã có phiếu thu cho kỳ này.')
 
-    today = date.today()
-    contract_status = chuan_hoa_gia_tri_tai_khoan(contract.trangThai)
+    if contract.ngayBatDau > date.today():
+        raise ValueError('Hợp đồng chưa đến ngày bắt đầu.')
     if (
-        contract_status not in ACTIVE_CONTRACT_STATUSES
-        or contract.ngayBatDau > today
-        or (contract.ngayKetThuc is not None and contract.ngayKetThuc < today)
+        billing_period < contract.ngayBatDau.strftime('%Y-%m')
+        or (
+            contract.ngayKetThuc is not None
+            and billing_period > contract.ngayKetThuc.strftime('%Y-%m')
+        )
     ):
-        raise ValueError('Hợp đồng đã hết hiệu lực hoặc chưa đến ngày bắt đầu.')
+        raise ValueError('Kỳ thu nằm ngoài thời hạn hợp đồng.')
     return contract
 
 
@@ -661,8 +686,8 @@ class BoDieuKhienXacNhanThanhToan:
 
         receipt.cap_nhat_da_thanh_toan(PAID_RECEIPT_STATUS)
         receipt.ghi_ngay_thu()
-        _cap_nhat_hop_dong_da_thanh_toan_ky_cuoi([receipt])
         db.session.commit()
+        dong_bo_trang_thai_hop_dong_het_han()
         return receipt
 
 
@@ -757,10 +782,10 @@ def xoa_quy_dinh(ma_qd):
     rule = db.session.get(QuyDinh, ma_qd)
     if rule is None:
         raise ValueError('Không tìm thấy quy định.')
-    if db.session.get(LoaiPhi, rule.key) is not None:
-        raise ValueError(
-            'Không thể xóa quy định đơn giá của loại phí; hãy xóa loại phí trước.'
-        )
+    fee = db.session.get(LoaiPhi, rule.key)
+    if fee is not None:
+        xoa_loai_phi(fee.maLoaiPhi)
+        return
     db.session.delete(rule)
     try:
         db.session.commit()

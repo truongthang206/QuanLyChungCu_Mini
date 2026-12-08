@@ -202,7 +202,11 @@ class GiaoDienQuanLyQuyDinh(GiaoDienQuanTriXacThuc):
         except ValueError as error:
             flash(str(error), 'error')
         else:
-            flash('Đã xóa quy định.', 'success')
+            flash(
+                'Đã xóa quy định và loại phí khỏi danh sách. Lịch sử phiếu thu '
+                'liên quan vẫn được giữ nguyên.',
+                'success'
+            )
         return redirect(url_for('quy_dinh_view.index'))
 
 

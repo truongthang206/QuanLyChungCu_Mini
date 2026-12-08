@@ -56,7 +56,7 @@
                    href="{{ url_for('quy_dinh_view.sua_quy_dinh', ma_qd=rule.maQD) }}">Sửa</a>
                 <form class="d-inline" method="post"
                       action="{{ url_for('quy_dinh_view.xoa_quy_dinh', ma_qd=rule.maQD) }}"
-                      onsubmit="return confirm('Xóa quy định này?')">
+                      onsubmit="return confirm('Xóa quy định này? Nếu quy định thuộc loại phí đã có trong phiếu thu, loại phí sẽ bị ẩn khỏi danh sách để giữ nguyên lịch sử.')">
                     <button class="btn btn-sm btn-danger" type="submit">Xóa</button>
                 </form>
             </td>
