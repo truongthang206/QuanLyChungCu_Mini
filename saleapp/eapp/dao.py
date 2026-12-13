@@ -290,7 +290,7 @@ def lay_danh_sach_hop_dong():
 
 
 def lay_danh_sach_loai_phi():
-    return LoaiPhi.query.filter_by(daAn=False).order_by(LoaiPhi.loaiPhi).all()
+    return LoaiPhi.query.order_by(LoaiPhi.loaiPhi).all()
 
 
 def lay_don_gia_loai_phi(fee):
@@ -313,7 +313,7 @@ def lay_don_gia_loai_phi(fee):
 
 
 def tim_loai_phi(ma_loai_phi):
-    return LoaiPhi.query.filter_by(maLoaiPhi=ma_loai_phi, daAn=False).first()
+    return LoaiPhi.query.filter_by(maLoaiPhi=ma_loai_phi).first()
 
 
 def tao_loai_phi(name):
@@ -343,7 +343,7 @@ def tao_loai_phi(name):
 
 def cap_nhat_loai_phi(ma_loai_phi, name):
     fee = db.session.get(LoaiPhi, ma_loai_phi)
-    if fee is None or fee.daAn:
+    if fee is None:
         raise ValueError('Không tìm thấy loại phí.')
 
     name = (name or '').strip()
@@ -384,19 +384,19 @@ def _kiem_tra_gia_tri_don_gia(value, fee_name):
 
 def xoa_loai_phi(ma_loai_phi):
     fee = db.session.get(LoaiPhi, ma_loai_phi)
-    if fee is None or fee.daAn:
+    if fee is None:
         raise ValueError('Không tìm thấy loại phí.')
 
-    rule = QuyDinh.query.filter_by(key=ma_loai_phi).first()
-    if rule is not None:
-        db.session.delete(rule)
     da_duoc_dung_trong_phieu_thu = (
         ChiTietPhieuThu.query.filter_by(maLoaiPhi=ma_loai_phi).first() is not None
     )
     if da_duoc_dung_trong_phieu_thu:
-        fee.daAn = True
-    else:
-        db.session.delete(fee)
+        raise ValueError('Không thể xóa loại phí đã được sử dụng trong phiếu thu.')
+
+    rule = QuyDinh.query.filter_by(key=ma_loai_phi).first()
+    if rule is not None:
+        db.session.delete(rule)
+    db.session.delete(fee)
     try:
         db.session.commit()
     except IntegrityError as error:
