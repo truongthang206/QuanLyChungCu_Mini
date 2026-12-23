@@ -3,15 +3,9 @@
 {% block title %}Hóa đơn của tôi{% endblock %}
 
 {% block content %}
-<h1 class="text-center text-success mt-3">HÓA ĐƠN CỦA TÔI</h1>
-
-{% for category, message in get_flashed_messages(with_categories=true) %}
-<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
-    {{ message }}
-</div>
-{% endfor %}
-
-<div class="table-responsive mt-3">
+{% macro bang_hoa_don(tieu_de, hoa_dons, loai_trang_thai='other') %}
+<h2 class="h4 mt-4">{{ tieu_de }}</h2>
+<div class="table-responsive mt-2">
     <table class="table table-striped">
         <thead>
         <tr>
@@ -25,7 +19,7 @@
         </tr>
         </thead>
         <tbody>
-        {% for receipt in receipts %}
+        {% for receipt in hoa_dons %}
         <tr>
             <td>{{ receipt.maPhieuThu }}</td>
             <td>{{ receipt.kyThu }}</td>
@@ -40,22 +34,42 @@
             <td>{{ receipt.tongCong }}</td>
             <td>{{ receipt.trangThai }}</td>
             <td>
-                {% if receipt.trangThai == 'Chưa thanh toán' %}
+                {% if loai_trang_thai == 'unpaid' %}
                 <form method="post"
                       action="{{ url_for('request_receipt_payment_view', receipt_id=receipt.maPhieuThu) }}">
                     <button class="btn btn-sm btn-primary" type="submit">Thanh toán</button>
                 </form>
-                {% elif receipt.trangThai == 'Chờ xác nhận' %}
+                {% elif loai_trang_thai == 'pending' %}
                 Chờ nhân viên xác nhận
-                {% elif receipt.trangThai == 'Đã thanh toán' %}
+                {% elif loai_trang_thai == 'paid' %}
                 <span class="text-success">Đã thanh toán</span>
                 {% endif %}
             </td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="text-center">Bạn chưa có hóa đơn.</td></tr>
+        <tr><td colspan="7" class="text-center">Không có hóa đơn trong danh sách này.</td></tr>
         {% endfor %}
         </tbody>
     </table>
 </div>
+{% endmacro %}
+
+<h1 class="text-center text-success mt-3">HÓA ĐƠN CỦA TÔI</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+{{ bang_hoa_don('Danh sách hóa đơn chờ thanh toán', unpaid_receipts, 'unpaid') }}
+{{ bang_hoa_don(
+    'Danh sách hóa đơn chờ xác nhận thanh toán',
+    payment_pending_receipts,
+    'pending'
+) }}
+{{ bang_hoa_don('Danh sách hóa đơn đã thanh toán', paid_receipts, 'paid') }}
+{% if other_receipts %}
+{{ bang_hoa_don('Danh sách hóa đơn trạng thái khác', other_receipts) }}
+{% endif %}
 {% endblock %}

@@ -277,6 +277,7 @@ class HopDong(db.Model):
         if so_ngay < 0:
             raise ValueError('Khoảng thời gian tìm hợp đồng không hợp lệ.')
 
+
         ngay_hien_tai = ngay_hien_tai or date.today()
         ngay_gioi_han = ngay_hien_tai + timedelta(days=so_ngay)
         return cls.query.filter(

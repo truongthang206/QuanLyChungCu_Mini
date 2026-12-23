@@ -3,6 +3,48 @@
 {% block title %}Hợp đồng của tôi{% endblock %}
 
 {% block content %}
+{% macro bang_hop_dong(tieu_de, hop_dongs) %}
+<h2 class="h4 mt-4">{{ tieu_de }}</h2>
+<div class="table-responsive mt-2">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã hợp đồng</th>
+            <th>Căn hộ</th>
+            <th>Người thuê</th>
+            <th>Ngày bắt đầu</th>
+            <th>Ngày kết thúc</th>
+            <th>Giá thuê/tháng</th>
+            <th>Tiền cọc</th>
+            <th>Trạng thái</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for contract in hop_dongs %}
+        <tr>
+            <td>{{ contract.maHD }}</td>
+            <td>{{ contract.can_ho.maCH }}</td>
+            <td>
+                {% for detail in contract.chi_tiet %}
+                    {{ detail.khach_hang.hoTen }}{% if not loop.last %}, {% endif %}
+                {% else %}
+                    <span class="text-muted">Chưa có người thuê.</span>
+                {% endfor %}
+            </td>
+            <td>{{ contract.ngayBatDau }}</td>
+            <td>{{ contract.ngayKetThuc or 'Không thời hạn' }}</td>
+            <td>{{ contract.giaThue }}</td>
+            <td>{{ contract.tienCoc }}</td>
+            <td>{{ contract.trangThai }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center">Không có hợp đồng trong danh sách này.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endmacro %}
+
 <h1 class="text-center text-success mt-3">HỢP ĐỒNG CỦA TÔI</h1>
 
 {% for category, message in get_flashed_messages(with_categories=true) %}
@@ -39,42 +81,9 @@
     </table>
 </div>
 
-<div class="table-responsive mt-3">
-    <table class="table table-striped">
-        <thead>
-        <tr>
-            <th>Mã hợp đồng</th>
-            <th>Căn hộ</th>
-            <th>Người thuê</th>
-            <th>Ngày bắt đầu</th>
-            <th>Ngày kết thúc</th>
-            <th>Giá thuê/tháng</th>
-            <th>Tiền cọc</th>
-            <th>Trạng thái</th>
-        </tr>
-        </thead>
-        <tbody>
-        {% for contract in contracts %}
-        <tr>
-            <td>{{ contract.maHD }}</td>
-            <td>{{ contract.can_ho.maCH }}</td>
-            <td>
-                {% for detail in contract.chi_tiet %}
-                    {{ detail.khach_hang.hoTen }}{% if not loop.last %}, {% endif %}
-                {% else %}
-                    <span class="text-muted">Chưa có người thuê.</span>
-                {% endfor %}
-            </td>
-            <td>{{ contract.ngayBatDau }}</td>
-            <td>{{ contract.ngayKetThuc or 'Không thời hạn' }}</td>
-            <td>{{ contract.giaThue }}</td>
-            <td>{{ contract.tienCoc }}</td>
-            <td>{{ contract.trangThai }}</td>
-        </tr>
-        {% else %}
-        <tr><td colspan="8" class="text-center">Bạn chưa có hợp đồng.</td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
-</div>
+{{ bang_hop_dong('Danh sách hợp đồng đang thuê', active_contracts) }}
+{{ bang_hop_dong('Danh sách hợp đồng đã hết hạn', expired_contracts) }}
+{% if other_contracts %}
+{{ bang_hop_dong('Danh sách hợp đồng trạng thái khác', other_contracts) }}
+{% endif %}
 {% endblock %}

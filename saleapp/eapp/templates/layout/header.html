@@ -23,7 +23,17 @@
                 </li>
                 {% if current_user.la_nhan_vien %}
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('employee_contracts_view') }}">Hợp đồng</a>
+                    <a class="nav-link position-relative d-inline-block me-3"
+                       href="{{ url_for('employee_contracts_view') }}">
+                        Hợp đồng
+                        {% if so_yeu_cau_thue_cho_duyet %}
+                        <span class="position-absolute top-0 start-100 translate-middle mt-1
+                                     badge rounded-pill bg-light text-danger border small"
+                              aria-label="{{ so_yeu_cau_thue_cho_duyet }} yêu cầu thuê chờ duyệt">
+                            {{ so_yeu_cau_thue_cho_duyet }}
+                        </span>
+                        {% endif %}
+                    </a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" href="{{ url_for('employee_receipts_view') }}">Phiếu thu</a>
@@ -34,7 +44,17 @@
                     <a class="nav-link" href="{{ url_for('customer_contracts_view') }}">Hợp đồng</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('customer_receipts_view') }}">Hóa đơn</a>
+                    <a class="nav-link position-relative d-inline-block me-3"
+                       href="{{ url_for('customer_receipts_view') }}">
+                        Hóa đơn
+                        {% if so_hoa_don_chua_thanh_toan %}
+                        <span class="position-absolute top-0 start-100 translate-middle mt-1
+                                     badge rounded-pill bg-light text-danger border small"
+                              aria-label="{{ so_hoa_don_chua_thanh_toan }} hóa đơn chưa thanh toán">
+                            {{ so_hoa_don_chua_thanh_toan }}
+                        </span>
+                        {% endif %}
+                    </a>
                 </li>
                 {% endif %}
                 {% if current_user.la_quan_tri_vien %}

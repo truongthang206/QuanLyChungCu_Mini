@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from threading import RLock
 
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from eapp import app, db
 from eapp.models import (
@@ -47,6 +48,7 @@ class YeuCauThueTam:
 
 
 def lay_danh_sach_can_ho(kw=None, page=1):
+    dong_bo_trang_thai_hop_dong_het_han()
     query = CanHo.query
     if kw:
         query = query.filter(
@@ -72,6 +74,7 @@ def dem_so_can_ho(kw=None):
 
 
 def lay_danh_sach_can_ho_quan_ly():
+    dong_bo_trang_thai_hop_dong_het_han()
     return CanHo.query.order_by(CanHo.maCH).all()
 
 
@@ -152,6 +155,7 @@ def xoa_can_ho(ma_ch):
 
 
 def lay_can_ho_trong():
+    dong_bo_trang_thai_hop_dong_het_han()
     return [
         apartment
         for apartment in CanHo.query.order_by(CanHo.maCH).all()
@@ -160,6 +164,7 @@ def lay_can_ho_trong():
 
 
 def kiem_tra_lua_chon_dat_can_ho(apartment_id, tenant_count):
+    dong_bo_trang_thai_hop_dong_het_han()
     apartment = tim_can_ho(apartment_id)
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
@@ -287,6 +292,58 @@ def lay_danh_sach_khach_hang():
 def lay_danh_sach_hop_dong():
     dong_bo_trang_thai_hop_dong_het_han()
     return HopDong.query.order_by(HopDong.ngayBatDau.desc()).all()
+
+
+def lay_hop_dong_den_han_thu(ngay_hien_tai=None):
+    ngay_hien_tai = ngay_hien_tai or date.today()
+    dong_bo_trang_thai_hop_dong_het_han(ngay_hien_tai)
+
+    hop_dongs = HopDong.query.filter(
+        HopDong.ngayBatDau <= ngay_hien_tai,
+        or_(
+            HopDong.ngayKetThuc.is_(None),
+            HopDong.ngayKetThuc >= ngay_hien_tai
+        )
+    ).order_by(HopDong.ngayBatDau, HopDong.maHD).all()
+
+    hop_dong_den_han = []
+    for hop_dong in hop_dongs:
+        trang_thai = chuan_hoa_gia_tri_tai_khoan(hop_dong.trangThai)
+        if trang_thai not in ACTIVE_CONTRACT_STATUSES:
+            continue
+
+        so_thang_da_thue = (
+            (ngay_hien_tai.year - hop_dong.ngayBatDau.year) * 12
+            + ngay_hien_tai.month - hop_dong.ngayBatDau.month
+        )
+        ngay_den_han = HopDong.tinh_ngay_ket_thuc(
+            hop_dong.ngayBatDau, so_thang_da_thue
+        )
+        if ngay_den_han == ngay_hien_tai:
+            hop_dong_den_han.append(hop_dong)
+
+    if not hop_dong_den_han:
+        return []
+
+    ky_thu = ngay_hien_tai.strftime('%Y-%m')
+    phieu_thu_theo_hop_dong = {
+        phieu_thu.maHD: phieu_thu
+        for phieu_thu in PhieuThu.query.filter(
+            PhieuThu.maHD.in_([hop_dong.maHD for hop_dong in hop_dong_den_han]),
+            PhieuThu.kyThu == ky_thu
+        ).all()
+    }
+
+    return [
+        (hop_dong, phieu_thu_theo_hop_dong.get(hop_dong.maHD))
+        for hop_dong in hop_dong_den_han
+        if (
+            hop_dong.maHD not in phieu_thu_theo_hop_dong
+            or chuan_hoa_gia_tri_tai_khoan(
+                phieu_thu_theo_hop_dong[hop_dong.maHD].trangThai
+            ) != chuan_hoa_gia_tri_tai_khoan(PAID_RECEIPT_STATUS)
+        )
+    ]
 
 
 def lay_danh_sach_loai_phi():
@@ -457,7 +514,7 @@ def dong_bo_trang_thai_hop_dong_het_han(ngay_hien_tai=None):
     ngay_hien_tai = ngay_hien_tai or date.today()
     ds_hop_dong_het_han = HopDong.query.filter(
         HopDong.ngayKetThuc.isnot(None),
-        HopDong.ngayKetThuc < ngay_hien_tai
+        HopDong.ngayKetThuc <= ngay_hien_tai
     ).all()
     da_cap_nhat = False
 
@@ -467,17 +524,9 @@ def dong_bo_trang_thai_hop_dong_het_han(ngay_hien_tai=None):
             da_cap_nhat = True
 
     for hop_dong in ds_hop_dong_het_han:
-        ky_thu_cuoi = hop_dong.ngayKetThuc.strftime('%Y-%m')
-        ky_cuoi_da_thanh_toan = any(
-            phieu_thu.kyThu == ky_thu_cuoi
-            and chuan_hoa_gia_tri_tai_khoan(phieu_thu.trangThai)
-            == chuan_hoa_gia_tri_tai_khoan(PAID_RECEIPT_STATUS)
-            for phieu_thu in hop_dong.phieu_thu
-        )
         can_ho = hop_dong.can_ho
         if (
-            ky_cuoi_da_thanh_toan
-            and can_ho is not None
+            can_ho is not None
             and chuan_hoa_gia_tri_tai_khoan(can_ho.tinhTrang) == 'dangthue'
             and not any(
                 hop_dong_khac.maHD != hop_dong.maHD
@@ -534,6 +583,21 @@ def lay_danh_sach(account_id):
         return []
     receipts = PhieuThu.tim_phieu_thu(contract_ids=contract_ids)
     return _dong_bo_tong_cong_phieu_thu(receipts)
+
+
+def dem_hoa_don_chua_thanh_toan(account_id):
+    contract_ids = _lay_ma_hop_dong_khach_hang(account_id)
+    if not contract_ids:
+        return 0
+
+    receipt_statuses = PhieuThu.query.filter(
+        PhieuThu.maHD.in_(contract_ids)
+    ).with_entities(PhieuThu.trangThai).all()
+    paid_status = chuan_hoa_gia_tri_tai_khoan(PAID_RECEIPT_STATUS)
+    return sum(
+        chuan_hoa_gia_tri_tai_khoan(status) != paid_status
+        for (status,) in receipt_statuses
+    )
 
 
 def lay_phieu_thu_khach_hang(account_id):

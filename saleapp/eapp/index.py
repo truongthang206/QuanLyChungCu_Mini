@@ -1,9 +1,76 @@
 import math
+from datetime import date
 from functools import wraps
 
 from flask import abort, flash, redirect, render_template, request, url_for
 from eapp import app, dao, db, login
 from flask_login import current_user, login_user, logout_user
+
+
+@app.context_processor
+def them_so_thong_bao_vao_header():
+    so_hoa_don_chua_thanh_toan = 0
+    so_yeu_cau_thue_cho_duyet = 0
+    if (
+        current_user.is_authenticated
+        and current_user.la_khach_hang
+        and current_user.khach_hang is not None
+    ):
+        so_hoa_don_chua_thanh_toan = dao.dem_hoa_don_chua_thanh_toan(
+            current_user.maTK
+        )
+    if current_user.is_authenticated and current_user.la_nhan_vien:
+        so_yeu_cau_thue_cho_duyet = len(dao.lay_danh_sach_yeu_cau_thue())
+    return {
+        'so_hoa_don_chua_thanh_toan': so_hoa_don_chua_thanh_toan,
+        'so_yeu_cau_thue_cho_duyet': so_yeu_cau_thue_cho_duyet
+    }
+
+
+def _phan_nhom_hop_dong(contracts):
+    active_contracts = []
+    expired_contracts = []
+    other_contracts = []
+    expired_statuses = {
+        'hethan', 'daketthuc', 'expired', 'ended', 'terminated'
+    }
+    for contract in contracts:
+        status = dao.chuan_hoa_gia_tri_tai_khoan(contract.trangThai)
+        if status in dao.ACTIVE_CONTRACT_STATUSES:
+            active_contracts.append(contract)
+        elif status in expired_statuses:
+            expired_contracts.append(contract)
+        else:
+            other_contracts.append(contract)
+    return active_contracts, expired_contracts, other_contracts
+
+
+def _phan_nhom_phieu_thu(receipts):
+    receipt_groups = {
+        dao.chuan_hoa_gia_tri_tai_khoan(status): []
+        for status in (
+            dao.UNPAID_RECEIPT_STATUS,
+            dao.PAYMENT_PENDING_STATUS,
+            dao.PAID_RECEIPT_STATUS
+        )
+    }
+    other_receipts = []
+    for receipt in receipts:
+        status = dao.chuan_hoa_gia_tri_tai_khoan(receipt.trangThai)
+        receipt_groups.get(status, other_receipts).append(receipt)
+
+    return (
+        receipt_groups[
+            dao.chuan_hoa_gia_tri_tai_khoan(dao.UNPAID_RECEIPT_STATUS)
+        ],
+        receipt_groups[
+            dao.chuan_hoa_gia_tri_tai_khoan(dao.PAYMENT_PENDING_STATUS)
+        ],
+        receipt_groups[
+            dao.chuan_hoa_gia_tri_tai_khoan(dao.PAID_RECEIPT_STATUS)
+        ],
+        other_receipts
+    )
 
 
 def yeu_cau_chu(view):
@@ -257,11 +324,17 @@ def nhap_thong_tin():
         max_tenants = None
         rule_error = str(error)
 
+    active_contracts, expired_contracts, other_contracts = _phan_nhom_hop_dong(
+        dao.lay_danh_sach_hop_dong()
+    )
+
     return render_template(
         'employee/contracts.html',
         apartments=dao.lay_can_ho_trong(),
         customers=dao.lay_danh_sach_khach_hang(),
-        contracts=dao.lay_danh_sach_hop_dong(),
+        active_contracts=active_contracts,
+        expired_contracts=expired_contracts,
+        other_contracts=other_contracts,
         rental_requests=dao.lay_danh_sach_yeu_cau_thue(),
         max_tenants=max_tenants,
         rule_error=rule_error
@@ -353,9 +426,18 @@ def tu_choi_yeu_cau(request_id):
 def chon_phieu_thu():
     try:
         receipts = dao.BoDieuKhienXacNhanThanhToan().lay_thong_tin(current_user.maTK)
+        contracts_due = dao.lay_hop_dong_den_han_thu()
     except ValueError as error:
         flash(str(error), 'error')
         receipts = []
+        contracts_due = []
+
+    (
+        unpaid_receipts,
+        payment_pending_receipts,
+        paid_receipts,
+        other_receipts
+    ) = _phan_nhom_phieu_thu(receipts)
 
     fee_types = dao.lay_danh_sach_loai_phi()
     fee_prices = {}
@@ -365,14 +447,22 @@ def chon_phieu_thu():
             fee_prices[fee.maLoaiPhi] = dao.lay_don_gia_loai_phi(fee)
         except ValueError as error:
             fee_price_errors[fee.maLoaiPhi] = str(error)
+    contracts_to_bill = [
+        contract for contract, receipt in contracts_due if receipt is None
+    ]
 
     return render_template(
         'employee/receipts.html',
-        contracts=dao.lay_danh_sach_hop_dong(),
+        contracts=contracts_to_bill,
         fee_types=fee_types,
         fee_prices=fee_prices,
         fee_price_errors=fee_price_errors,
-        receipts=receipts
+        unpaid_receipts=unpaid_receipts,
+        payment_pending_receipts=payment_pending_receipts,
+        paid_receipts=paid_receipts,
+        other_receipts=other_receipts,
+        contracts_due=contracts_due,
+        billing_period=date.today().strftime('%Y-%m')
     )
 
 
@@ -433,7 +523,19 @@ def chon_tra_cuu():
     except ValueError as error:
         flash(str(error), 'error')
         receipts = []
-    return render_template('customer/receipts.html', receipts=receipts)
+    (
+        unpaid_receipts,
+        payment_pending_receipts,
+        paid_receipts,
+        other_receipts
+    ) = _phan_nhom_phieu_thu(receipts)
+    return render_template(
+        'customer/receipts.html',
+        unpaid_receipts=unpaid_receipts,
+        payment_pending_receipts=payment_pending_receipts,
+        paid_receipts=paid_receipts,
+        other_receipts=other_receipts
+    )
 
 
 @app.route(
@@ -473,9 +575,14 @@ def xem_hop_dong():
         flash(str(error), 'error')
         contracts = []
         rental_requests = []
+    active_contracts, expired_contracts, other_contracts = _phan_nhom_hop_dong(
+        contracts
+    )
     return render_template(
         'customer/contracts.html',
-        contracts=contracts,
+        active_contracts=active_contracts,
+        expired_contracts=expired_contracts,
+        other_contracts=other_contracts,
         rental_requests=rental_requests
     )
 
