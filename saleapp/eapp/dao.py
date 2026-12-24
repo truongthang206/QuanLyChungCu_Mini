@@ -309,13 +309,22 @@ def lay_hop_dong_den_han_thu(ngay_hien_tai=None):
     hop_dong_den_han = []
     for hop_dong in hop_dongs:
         trang_thai = chuan_hoa_gia_tri_tai_khoan(hop_dong.trangThai)
-        if trang_thai not in ACTIVE_CONTRACT_STATUSES:
+        la_hop_dong_het_han_hom_nay = (
+            trang_thai == 'hethan'
+            and hop_dong.ngayKetThuc == ngay_hien_tai
+        )
+        if (
+            trang_thai not in ACTIVE_CONTRACT_STATUSES
+            and not la_hop_dong_het_han_hom_nay
+        ):
             continue
 
         so_thang_da_thue = (
             (ngay_hien_tai.year - hop_dong.ngayBatDau.year) * 12
             + ngay_hien_tai.month - hop_dong.ngayBatDau.month
         )
+        if so_thang_da_thue <= 0:
+            continue
         ngay_den_han = HopDong.tinh_ngay_ket_thuc(
             hop_dong.ngayBatDau, so_thang_da_thue
         )
@@ -621,14 +630,23 @@ def lay_thong_tin(contract_id, billing_period):
 
     if contract.ngayBatDau > date.today():
         raise ValueError('Hợp đồng chưa đến ngày bắt đầu.')
+    if billing_period <= contract.ngayBatDau.strftime('%Y-%m'):
+        raise ValueError('Kỳ thu đầu tiên phải từ tháng tiếp theo ngày bắt đầu hợp đồng.')
     if (
-        billing_period < contract.ngayBatDau.strftime('%Y-%m')
-        or (
-            contract.ngayKetThuc is not None
-            and billing_period > contract.ngayKetThuc.strftime('%Y-%m')
-        )
+        contract.ngayKetThuc is not None
+        and billing_period > contract.ngayKetThuc.strftime('%Y-%m')
     ):
         raise ValueError('Kỳ thu nằm ngoài thời hạn hợp đồng.')
+
+    so_thang_da_thue = (
+        (parsed_period.year - contract.ngayBatDau.year) * 12
+        + parsed_period.month - contract.ngayBatDau.month
+    )
+    ngay_den_han = HopDong.tinh_ngay_ket_thuc(
+        contract.ngayBatDau, so_thang_da_thue
+    )
+    if ngay_den_han > date.today():
+        raise ValueError('Chưa đến ngày thu của kỳ này.')
     return contract
 
 

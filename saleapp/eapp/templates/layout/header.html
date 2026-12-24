@@ -16,6 +16,10 @@
                     <span class="nav-link">Xin chào
                         {% if current_user.la_chu_so_huu and current_user.chu_ho %}
                             {{ current_user.chu_ho.hoTen }}
+                        {% elif current_user.la_nhan_vien and current_user.nhan_vien %}
+                            {{ current_user.nhan_vien.hoTen }}
+                        {% elif current_user.la_khach_hang and current_user.khach_hang %}
+                            {{ current_user.khach_hang.hoTen }}
                         {% else %}
                             {{ current_user.tenDangNhap }}
                         {% endif %}
@@ -36,7 +40,17 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('employee_receipts_view') }}">Phiếu thu</a>
+                    <a class="nav-link position-relative d-inline-block me-3"
+                       href="{{ url_for('employee_receipts_view') }}">
+                        Phiếu thu
+                        {% if so_phieu_thu_den_han %}
+                        <span class="position-absolute top-0 start-100 translate-middle mt-1
+                                     badge rounded-pill bg-light text-danger border small"
+                              aria-label="{{ so_phieu_thu_den_han }} phiếu thu đến hạn hôm nay">
+                            {{ so_phieu_thu_den_han }}
+                        </span>
+                        {% endif %}
+                    </a>
                 </li>
                 {% endif %}
                 {% if current_user.la_khach_hang %}

@@ -9,10 +9,32 @@
 body {
     background-color: var(--lightblue-100);
     color: #263b49;
+    padding-bottom: 9rem;
+}
+
+footer {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1030;
 }
 
 .navbar.bg-dark {
     background-color: var(--lightblue-200) !important;
+}
+
+.lightblue-navbar,
+.navbar.bg-dark {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    min-height: 56px;
+}
+
+.container > .navbar.bg-dark {
+    margin-right: calc(50% - 50vw);
+    margin-left: calc(50% - 50vw);
 }
 
 .lightblue-navbar {

@@ -1,19 +1,3 @@
-'''
-    cart = {
-        "1": {
-            "id": 1,
-            "name": "A",
-            "price": 112,
-            "quantity": 2
-        },
-        "2": {
-            "id": 2,
-            "name": "A",
-            "price": 112,
-            "quantity": 1
-        }
-    }
-    '''
 def dem_gio_hang(cart):
     total_amount, total_quantity = 0, 0
 

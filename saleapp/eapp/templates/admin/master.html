@@ -4,3 +4,8 @@
     {{ super() }}
     <link href="{{ url_for('static', filename='css/lightblue.css') }}" rel="stylesheet">
 {% endblock %}
+
+{% block page_body %}
+    {{ super() }}
+    {% include 'layout/footer.html' %}
+{% endblock %}

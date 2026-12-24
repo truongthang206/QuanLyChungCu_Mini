@@ -11,6 +11,7 @@ from flask_login import current_user, login_user, logout_user
 def them_so_thong_bao_vao_header():
     so_hoa_don_chua_thanh_toan = 0
     so_yeu_cau_thue_cho_duyet = 0
+    so_phieu_thu_den_han = 0
     if (
         current_user.is_authenticated
         and current_user.la_khach_hang
@@ -21,9 +22,11 @@ def them_so_thong_bao_vao_header():
         )
     if current_user.is_authenticated and current_user.la_nhan_vien:
         so_yeu_cau_thue_cho_duyet = len(dao.lay_danh_sach_yeu_cau_thue())
+        so_phieu_thu_den_han = len(dao.lay_hop_dong_den_han_thu())
     return {
         'so_hoa_don_chua_thanh_toan': so_hoa_don_chua_thanh_toan,
-        'so_yeu_cau_thue_cho_duyet': so_yeu_cau_thue_cho_duyet
+        'so_yeu_cau_thue_cho_duyet': so_yeu_cau_thue_cho_duyet,
+        'so_phieu_thu_den_han': so_phieu_thu_den_han
     }
 
 
