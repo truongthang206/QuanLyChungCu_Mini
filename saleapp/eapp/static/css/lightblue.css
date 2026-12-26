@@ -100,6 +100,35 @@ footer {
     color: var(--lightblue-700);
 }
 
+.apartment-pagination {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.apartment-pagination .page-link {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+    color: #4b5563;
+    text-align: center;
+}
+
+.apartment-pagination .page-item.active .page-link {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+}
+
+.apartment-pagination .page-item.disabled .page-link {
+    cursor: default;
+    background: #f3f4f6;
+    color: #9ca3af;
+}
+
 .alert-info,
 .alert-success {
     background-color: var(--lightblue-200);

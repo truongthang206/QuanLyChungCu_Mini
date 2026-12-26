@@ -353,6 +353,14 @@ class CanHo(db.Model):
     def doi_tinh_trang(self):
         self.tinhTrang = 'Đang thuê'
 
+    def cap_nhat(self, dien_tich, loai_phong, tinh_trang):
+        self.dienTich = dien_tich
+        self.loaiPhong = loai_phong
+        self.tinhTrang = tinh_trang
+
+    def xoa(self):
+        db.session.delete(self)
+
     @classmethod
     def dem_tinh_trang(cls):
         return db.session.query(

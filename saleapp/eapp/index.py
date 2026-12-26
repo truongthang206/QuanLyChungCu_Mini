@@ -251,15 +251,23 @@ def xoa_nhan_vien_giao_dien(employee_id):
 @app.route('/owner/apartments', methods=['get'])
 @yeu_cau_chu
 def danh_sach_can_ho_chu_so_huu():
+    page_size = 4
+    try:
+        page = max(int(request.args.get('page', 1)), 1)
+    except ValueError:
+        abort(400, description='Trang phải là số nguyên dương.')
+
     return render_template(
         'owner/apartments.html',
-        apartments=dao.lay_danh_sach_can_ho_quan_ly()
+        apartments=dao.lay_danh_sach_can_ho_quan_ly(page=page, page_size=page_size),
+        page=page,
+        pages=max(math.ceil(dao.dem_so_can_ho() / page_size), 1)
     )
 
 
 @app.route('/owner/apartments', methods=['post'])
 @yeu_cau_chu
-def tao_can_ho_giao_dien():
+def them_can_ho_giao_dien():
     try:
         apartment = dao.tao_can_ho(
             ma_ch=request.form.get('maCH', ''),
@@ -276,7 +284,7 @@ def tao_can_ho_giao_dien():
 
 @app.route('/owner/apartments/<ma_ch>/edit', methods=['get'])
 @yeu_cau_chu
-def sua_can_ho_giao_dien(ma_ch):
+def lay_thong_tin_can_ho_giao_dien(ma_ch):
     apartment = dao.tim_can_ho(ma_ch)
     if apartment is None:
         abort(404)
@@ -295,7 +303,7 @@ def cap_nhat_can_ho_giao_dien(ma_ch):
         )
     except ValueError as error:
         flash(str(error), 'error')
-        return redirect(url_for('sua_can_ho_giao_dien', ma_ch=ma_ch))
+        return redirect(url_for('lay_thong_tin_can_ho_giao_dien', ma_ch=ma_ch))
 
     flash(f'Đã cập nhật căn hộ {apartment.maCH}.', 'success')
     return redirect(url_for('danh_sach_can_ho_chu_so_huu'))

@@ -28,6 +28,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 AVAILABLE_APARTMENT_STATUSES = {'trong', 'dangtrong', 'controng', 'available', 'vacant'}
 ACTIVE_CONTRACT_STATUSES = {'dangthue', 'conhieuluc', 'active'}
+VALID_APARTMENT_STATUSES = {'Trống', 'Đang thuê'}
 UNPAID_RECEIPT_STATUS = 'Chưa thanh toán'
 PAYMENT_PENDING_STATUS = 'Chờ xác nhận'
 PAID_RECEIPT_STATUS = 'Đã thanh toán'
@@ -73,9 +74,14 @@ def dem_so_can_ho(kw=None):
     return query.count()
 
 
-def lay_danh_sach_can_ho_quan_ly():
+def lay_danh_sach_can_ho_quan_ly(page=None, page_size=4):
     dong_bo_trang_thai_hop_dong_het_han()
-    return CanHo.query.order_by(CanHo.maCH).all()
+    query = CanHo.query.order_by(CanHo.maCH)
+    if page is None:
+        return query.all()
+
+    start = max(page - 1, 0) * page_size
+    return query.slice(start, start + page_size).all()
 
 
 def tim_can_ho(ma_ch):
@@ -83,9 +89,9 @@ def tim_can_ho(ma_ch):
 
 
 def _kiem_tra_thong_tin_can_ho(ma_ch, area, room_type, status):
-    ma_ch = ma_ch.strip()
-    room_type = room_type.strip()
-    status = status.strip()
+    ma_ch = ma_ch.strip() if isinstance(ma_ch, str) else ''
+    room_type = room_type.strip() if isinstance(room_type, str) else ''
+    status = status.strip() if isinstance(status, str) else ''
 
     if not ma_ch or len(ma_ch) > 20:
         raise ValueError('Mã căn hộ phải có từ 1 đến 20 ký tự.')
@@ -93,6 +99,8 @@ def _kiem_tra_thong_tin_can_ho(ma_ch, area, room_type, status):
         raise ValueError('Loại phòng phải có từ 1 đến 50 ký tự.')
     if not status or len(status) > 30:
         raise ValueError('Tình trạng phải có từ 1 đến 30 ký tự.')
+    if status not in VALID_APARTMENT_STATUSES:
+        raise ValueError('Tình trạng căn hộ phải là Trống hoặc Đang thuê.')
     try:
         area = float(area)
     except (TypeError, ValueError) as error:
@@ -102,11 +110,15 @@ def _kiem_tra_thong_tin_can_ho(ma_ch, area, room_type, status):
     return ma_ch, area, room_type, status
 
 
+def kiem_tra_trung_ma(ma_ch):
+    return db.session.get(CanHo, ma_ch) is not None
+
+
 def tao_can_ho(ma_ch, area, room_type, status):
     ma_ch, area, room_type, status = _kiem_tra_thong_tin_can_ho(
         ma_ch, area, room_type, status
     )
-    if db.session.get(CanHo, ma_ch) is not None:
+    if kiem_tra_trung_ma(ma_ch):
         raise ValueError('Mã căn hộ đã tồn tại.')
 
     apartment = CanHo(
@@ -132,9 +144,7 @@ def cap_nhat_can_ho(ma_ch, area, room_type, status):
     _, area, room_type, status = _kiem_tra_thong_tin_can_ho(
         ma_ch, area, room_type, status
     )
-    apartment.dienTich = area
-    apartment.loaiPhong = room_type
-    apartment.tinhTrang = status
+    apartment.cap_nhat(area, room_type, status)
     db.session.commit()
     return apartment
 
@@ -143,10 +153,15 @@ def xoa_can_ho(ma_ch):
     apartment = db.session.get(CanHo, ma_ch)
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
+
+    dong_bo_trang_thai_hop_dong_het_han()
+    if chuan_hoa_gia_tri_tai_khoan(apartment.lay_tinh_trang()) == 'dangthue':
+        raise ValueError('Không thể xóa căn hộ đang thuê.')
+
     if apartment.hop_dong:
         raise ValueError('Không thể xóa căn hộ đã được ghi nhận trong hợp đồng.')
 
-    db.session.delete(apartment)
+    apartment.xoa()
     try:
         db.session.commit()
     except IntegrityError as error:

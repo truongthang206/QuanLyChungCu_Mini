@@ -14,7 +14,7 @@
 <section class="card mt-3">
     <div class="card-header">Thêm căn hộ</div>
     <div class="card-body">
-        <form method="post" action="{{ url_for('tao_can_ho_giao_dien') }}">
+        <form method="post" action="{{ url_for('them_can_ho_giao_dien') }}">
             <div class="row g-3">
                 <div class="col-md-3">
                     <label class="form-label" for="maCH">Mã căn hộ</label>
@@ -64,7 +64,7 @@
             <td>{{ apartment.tinhTrang }}</td>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary"
-                   href="{{ url_for('sua_can_ho_giao_dien', ma_ch=apartment.maCH) }}">Sửa</a>
+                   href="{{ url_for('lay_thong_tin_can_ho_giao_dien', ma_ch=apartment.maCH) }}">Sửa</a>
                 <form class="d-inline" method="post"
                       action="{{ url_for('xoa_can_ho_giao_dien', ma_ch=apartment.maCH) }}"
                       onsubmit="return confirm('Xóa căn hộ này?')">
@@ -78,4 +78,29 @@
         </tbody>
     </table>
 </div>
+
+{% if pages > 1 %}
+<nav aria-label="Phân trang danh sách căn hộ">
+<ul class="pagination apartment-pagination mt-2">
+    <li class="page-item {% if page == 1 %}disabled{% endif %}">
+        <a class="page-link"
+           href="{{ url_for('danh_sach_can_ho_chu_so_huu', page=page - 1 if page > 1 else 1) }}">
+            &lt; Prev
+        </a>
+    </li>
+    {% for page_number in range(1, pages + 1) %}
+    <li class="page-item {% if page_number == page %}active{% endif %}">
+        <a class="page-link"
+           href="{{ url_for('danh_sach_can_ho_chu_so_huu', page=page_number) }}">{{ page_number }}</a>
+    </li>
+    {% endfor %}
+    <li class="page-item {% if page == pages %}disabled{% endif %}">
+        <a class="page-link"
+           href="{{ url_for('danh_sach_can_ho_chu_so_huu', page=page + 1 if page < pages else pages) }}">
+            Next &gt;
+        </a>
+    </li>
+</ul>
+</nav>
+{% endif %}
 {% endblock %}

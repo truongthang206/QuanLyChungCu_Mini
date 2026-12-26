@@ -98,9 +98,17 @@ class GiaoDienQuanTriXacThuc(BaseView):
 class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
+        page_size = 4
+        try:
+            page = max(int(request.args.get('page', 1)), 1)
+        except ValueError:
+            abort(400, description='Trang phải là số nguyên dương.')
+
         return self.render(
             'admin/apartments.html',
-            apartments=dao.lay_danh_sach_can_ho_quan_ly()
+            apartments=dao.lay_danh_sach_can_ho_quan_ly(page=page, page_size=page_size),
+            page=page,
+            pages=max(math.ceil(dao.dem_so_can_ho() / page_size), 1)
         )
 
     @expose('/them/', methods=['POST'])
