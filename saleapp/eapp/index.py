@@ -251,7 +251,7 @@ def xoa_nhan_vien_giao_dien(employee_id):
 @app.route('/owner/apartments', methods=['get'])
 @yeu_cau_chu
 def danh_sach_can_ho_chu_so_huu():
-    page_size = 4
+    page_size = 3
     try:
         page = max(int(request.args.get('page', 1)), 1)
     except ValueError:
@@ -299,7 +299,8 @@ def cap_nhat_can_ho_giao_dien(ma_ch):
             ma_ch=ma_ch,
             area=request.form.get('dienTich', ''),
             room_type=request.form.get('loaiPhong', ''),
-            status=request.form.get('tinhTrang', '')
+            status=request.form.get('tinhTrang', ''),
+            new_ma_ch=request.form.get('maCH', '')
         )
     except ValueError as error:
         flash(str(error), 'error')

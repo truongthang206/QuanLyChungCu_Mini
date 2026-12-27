@@ -16,7 +16,8 @@
         <form method="post" action="{{ url_for('cap_nhat_can_ho_giao_dien', ma_ch=apartment.maCH) }}">
             <div class="mb-3">
                 <label class="form-label" for="maCH">Mã căn hộ</label>
-                <input class="form-control" id="maCH" value="{{ apartment.maCH }}" readonly>
+                <input class="form-control" id="maCH" name="maCH"
+                       value="{{ apartment.maCH }}" maxlength="20" required>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="dienTich">Diện tích (m²)</label>

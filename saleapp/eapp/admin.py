@@ -98,7 +98,7 @@ class GiaoDienQuanTriXacThuc(BaseView):
 class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
     @expose('/')
     def index(self):
-        page_size = 4
+        page_size = 3
         try:
             page = max(int(request.args.get('page', 1)), 1)
         except ValueError:
@@ -139,13 +139,14 @@ class GiaoDienQuanLyCanHo(GiaoDienQuanTriXacThuc):
                 ma_ch=ma_ch,
                 area=request.form.get('dienTich', ''),
                 room_type=request.form.get('loaiPhong', ''),
-                status=request.form.get('tinhTrang', '')
+                status=request.form.get('tinhTrang', ''),
+                new_ma_ch=request.form.get('maCH', '')
             )
         except ValueError as error:
             flash(str(error), 'error')
             return redirect(url_for('can_ho_view.sua_can_ho', ma_ch=ma_ch))
 
-        flash(f'Đã cập nhật căn hộ {apartment.maCH}.', 'success')
+        (f'Đã cập nhật căn hộ {apartment.maCH}.', 'success')
         return redirect(url_for('can_ho_view.index'))
 
     @expose('/<ma_ch>/xoa/', methods=['POST'])

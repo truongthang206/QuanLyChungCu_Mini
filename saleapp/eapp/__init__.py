@@ -7,7 +7,7 @@ app = Flask(__name__)
 app.secret_key = '&*(^UIGKJHJKHG&TFUTFYHGIUG&T*TUITGUIG&F'
 app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:Abc123@localhost/cnpm?charset=utf8mb4"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = True
-app.config['PAGE_SIZE'] = 8
+app.config['PAGE_SIZE'] = 3
 
 db = SQLAlchemy(app=app)
 login = LoginManager(app=app)

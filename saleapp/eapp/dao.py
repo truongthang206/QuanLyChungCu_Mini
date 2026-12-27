@@ -74,7 +74,7 @@ def dem_so_can_ho(kw=None):
     return query.count()
 
 
-def lay_danh_sach_can_ho_quan_ly(page=None, page_size=4):
+def lay_danh_sach_can_ho_quan_ly(page=None, page_size=3):
     dong_bo_trang_thai_hop_dong_het_han()
     query = CanHo.query.order_by(CanHo.maCH)
     if page is None:
@@ -136,16 +136,30 @@ def tao_can_ho(ma_ch, area, room_type, status):
     return apartment
 
 
-def cap_nhat_can_ho(ma_ch, area, room_type, status):
+def cap_nhat_can_ho(ma_ch, area, room_type, status, new_ma_ch=None):
     apartment = db.session.get(CanHo, ma_ch)
     if apartment is None:
         raise ValueError('Không tìm thấy căn hộ.')
 
-    _, area, room_type, status = _kiem_tra_thong_tin_can_ho(
-        ma_ch, area, room_type, status
+    new_ma_ch = ma_ch if new_ma_ch is None else new_ma_ch
+    new_ma_ch, area, room_type, status = _kiem_tra_thong_tin_can_ho(
+        new_ma_ch, area, room_type, status
     )
+
+    if new_ma_ch != ma_ch and kiem_tra_trung_ma(new_ma_ch):
+        raise ValueError('Mã căn hộ đã tồn tại.')
+
+    if new_ma_ch != ma_ch:
+        for hop_dong in apartment.hop_dong:
+            hop_dong.maCH = new_ma_ch
+        apartment.maCH = new_ma_ch
+
     apartment.cap_nhat(area, room_type, status)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        raise ValueError('Không thể cập nhật; mã căn hộ có thể đã tồn tại.') from error
     return apartment
 
 
