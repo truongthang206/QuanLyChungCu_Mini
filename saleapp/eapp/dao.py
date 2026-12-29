@@ -1237,6 +1237,9 @@ class BoDieuKhienThongKe:
             for so_thang in range(1, 13)
         ]
         tinh_trang_hop_dong = HopDong.dem_tinh_trang_han()
+
+        print(tinh_trang_hop_dong)
+
         return {
             'nam': nam,
             'can_ho': {

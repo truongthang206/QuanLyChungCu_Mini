@@ -296,7 +296,7 @@ class HopDong(db.Model):
                 query.filter(
                     or_(
                         cls.ngayKetThuc.is_(None),
-                        cls.ngayKetThuc >= ngay_hien_tai
+                        cls.ngayKetThuc > ngay_hien_tai
                     )
                 ).count()
             ),
@@ -304,7 +304,7 @@ class HopDong(db.Model):
                 'Hết hạn',
                 query.filter(
                     cls.ngayKetThuc.isnot(None),
-                    cls.ngayKetThuc < ngay_hien_tai
+                    cls.ngayKetThuc <= ngay_hien_tai
                 ).count()
             )
         ]
