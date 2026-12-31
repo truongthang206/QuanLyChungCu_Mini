@@ -9,7 +9,7 @@
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "saleapp/eapp/index.py    "
+      "dest": "saleapp/eapp/index.py"
     }
   ]
 }
