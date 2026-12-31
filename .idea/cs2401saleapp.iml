@@ -5,7 +5,11 @@
       <sourceFolder url="file://$MODULE_DIR$/saleapp" isTestSource="false" />
       <excludeFolder url="file://$MODULE_DIR$/.venv" />
     </content>
+<<<<<<< HEAD
     <orderEntry type="jdk" jdkName="E:\BTLon CNPM\QuanLyChungCu_Mini\.venv" jdkType="Python SDK" />
+=======
+    <orderEntry type="jdk" jdkName="E:\BTLon CNPM\QuanLyChungCu_Mini-main\.venv" jdkType="Python SDK" />
+>>>>>>> 8a8169a (test)
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
 </module>
