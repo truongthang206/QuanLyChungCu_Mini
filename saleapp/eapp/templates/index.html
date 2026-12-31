@@ -1,0 +1,75 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Chung Cư Cao Cấp{% endblock %}
+
+{% block content %}
+<h1 class="text-center text-success mt-3">DANH SÁCH CĂN HỘ</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<form class="row g-2 mt-2 mb-3" method="get" action="/">
+    <div class="col">
+        <input class="form-control" type="text" name="kw" value="{{ keyword }}"
+               placeholder="Tìm mã căn hộ, loại phòng hoặc tình trạng">
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary" type="submit">Tìm kiếm</button>
+    </div>
+</form>
+
+{% if apartments %}
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã căn hộ</th>
+            <th>Diện tích (m²)</th>
+            <th>Loại phòng</th>
+            <th>Tình trạng</th>
+            {% if la_khach_hang %}<th>Chọn căn hộ</th>{% endif %}
+        </tr>
+        </thead>
+        <tbody>
+        {% for apartment in apartments %}
+        <tr>
+            <td>{{ apartment.maCH }}</td>
+            <td>{{ apartment.dienTich }}</td>
+            <td>{{ apartment.loaiPhong }}</td>
+            <td>{{ apartment.tinhTrang }}</td>
+            {% if la_khach_hang %}
+            <td>
+                {% if apartment.maCH in available_apartment_ids %}
+                <form class="d-flex gap-2" method="post" action="{{ url_for('kiem_tra_dat_can_ho') }}">
+                    <input type="hidden" name="maCH" value="{{ apartment.maCH }}">
+                    <input class="form-control" type="number" name="soNguoi" min="1"
+                           placeholder="Số người" required>
+                    <button class="btn btn-primary text-nowrap" type="submit">Gửi yêu cầu thuê</button>
+                </form>
+                {% else %}
+                <span class="text-muted">Không trống</span>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-warning mt-2">Không tìm thấy căn hộ nào.</div>
+{% endif %}
+
+{% if pages > 1 %}
+<ul class="pagination mt-2">
+    {% for page_number in range(1, pages + 1) %}
+    <li class="page-item {% if page_number == page %}active{% endif %}">
+        <a class="page-link" href="{{ url_for('trang_chu', page=page_number, kw=keyword) }}">{{ page_number }}</a>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Quản lý hợp đồng{% endblock %}
+
+{% block content %}
+{% macro bang_hop_dong(tieu_de, hop_dongs) %}
+<h2 class="h4 mt-4">{{ tieu_de }}</h2>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead>
+        <tr>
+            <th>Mã hợp đồng</th>
+            <th>Căn hộ</th>
+            <th>Người thuê</th>
+            <th>Bắt đầu</th>
+            <th>Kết thúc</th>
+            <th>Giá thuê</th>
+            <th>Trạng thái</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for contract in hop_dongs %}
+        <tr>
+            <td>{{ contract.maHD }}</td>
+            <td>{{ contract.can_ho.maCH }}</td>
+            <td>
+                {% for chi_tiet in contract.chi_tiet %}
+                    {{ chi_tiet.khach_hang.hoTen }}{% if not loop.last %}, {% endif %}
+                {% else %}
+                    <span class="text-muted">Chưa có người thuê.</span>
+                {% endfor %}
+            </td>
+            <td>{{ contract.ngayBatDau }}</td>
+            <td>{{ contract.ngayKetThuc }}</td>
+            <td>{{ contract.giaThue }}</td>
+            <td>{{ contract.trangThai }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center">Không có hợp đồng trong danh sách này.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endmacro %}
+
+<h1 class="text-center text-success mt-3">LẬP HỢP ĐỒNG</h1>
+
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="alert {{ 'alert-danger' if category == 'error' else 'alert-success' }} mt-2">
+    {{ message }}
+</div>
+{% endfor %}
+
+<h2 class="h4 mt-4">Yêu cầu thuê đang chờ duyệt</h2>
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+        <tr>
+            <th>Mã yêu cầu</th>
+            <th>Căn hộ</th>
+            <th>Khách hàng</th>
+            <th>Số người</th>
+            <th>Ngày yêu cầu</th>
+            <th>Tiếp nhận hợp đồng</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for request in rental_requests %}
+        <tr>
+            <td>{{ request.maYC }}</td>
+            <td>{{ request.maCH }}</td>
+            <td>{{ request.tenKhachHang }}</td>
+            <td>{{ request.soNguoi }}</td>
+            <td>{{ request.ngayYeuCau }}</td>
+            <td>
+                <form method="post"
+                      action="{{ url_for('accept_rental_request_view', request_id=request.maYC) }}"
+                      class="d-grid gap-2">
+                    <input class="form-control" name="ngayBatDau" type="date" required>
+                    <input class="form-control" name="thoiHanThang" type="number"
+                           min="1" placeholder="Thời hạn (tháng)" required>
+                    <input class="form-control" name="giaThue" type="number"
+                           min="0.01" step="0.01" placeholder="Giá thuê" required>
+                    <input class="form-control" name="tienCoc" type="number"
+                           min="0" step="0.01" placeholder="Tiền cọc" required>
+                    <button class="btn btn-sm btn-primary" type="submit">Duyệt và lập hợp đồng</button>
+                </form>
+            </td>
+            <td class="text-nowrap">
+                <form class="d-inline" method="post"
+                      action="{{ url_for('reject_rental_request_view', request_id=request.maYC) }}"
+                      onsubmit="return confirm('Từ chối yêu cầu thuê này?')">
+                    <button class="btn btn-sm btn-danger" type="submit">Từ chối</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center">Không có yêu cầu thuê đang chờ.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{{ bang_hop_dong('Danh sách hợp đồng đang thuê', active_contracts) }}
+{{ bang_hop_dong('Danh sách hợp đồng đã hết hạn', expired_contracts) }}
+{% if other_contracts %}
+{{ bang_hop_dong('Danh sách hợp đồng trạng thái khác', other_contracts) }}
+{% endif %}
+{% endblock %}

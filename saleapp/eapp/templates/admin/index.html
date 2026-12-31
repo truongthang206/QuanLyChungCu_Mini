@@ -1,0 +1,36 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<h1 class="text-center text-success mt-2">CHUNG CƯ CAO CẤP</h1>
+
+{% if current_user.is_authenticated %}
+<div class="alert alert-info mt-2">
+    Xin chào
+    <span class="text-success">
+        {% if current_user.la_chu_so_huu and current_user.chu_ho %}
+            {{ current_user.chu_ho.hoTen }}
+        {% else %}
+            {{ current_user.tenDangNhap }}
+        {% endif %}
+    </span>!
+</div>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Bảng dữ liệu</th>
+        <th>Số bản ghi</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for name, count in stats %}
+    <tr>
+        <td>{{ name }}</td>
+        <td>{{ count }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>Vui lòng <a href="/login">đăng nhập</a> bằng tài khoản quản trị.</p>
+{% endif %}
+{% endblock %}
