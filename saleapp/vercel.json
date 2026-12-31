@@ -2,7 +2,7 @@
   "version": 2,
   "builds": [
     {
-      "src": "eapp/index.py",
+      "src": "saleapp/eapp/index.py",
       "use": "@vercel/python"
     }
   ],
