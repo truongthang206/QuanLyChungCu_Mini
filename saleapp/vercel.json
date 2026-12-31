@@ -2,14 +2,14 @@
   "version": 2,
   "builds": [
     {
-      "src": "eapp/index.py",
+      "src": "saleapp/eapp/index.py",
       "use": "@vercel/python"
     }
   ],
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "eapp/index.py"
+      "dest": "saleapp/eapp/index.py    "
     }
   ]
 }
