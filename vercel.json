@@ -1,15 +1,8 @@
 {
-  "version": 2,
-  "builds": [
+  "rewrites": [
     {
-      "src": "saleapp/eapp/index.py",
-      "use": "@vercel/python"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "saleapp/eapp/index.py"
+      "source": "/(.*)",
+      "destination": "/saleapp/eapp/index.py"
     }
   ]
 }
