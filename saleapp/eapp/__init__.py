@@ -5,7 +5,7 @@ import cloudinary
 
 app = Flask(__name__)
 app.secret_key = '&*(^UIGKJHJKHG&TFUTFYHGIUG&T*TUITGUIG&F'
-app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://root:Abc123@localhost/cnpm?charset=utf8mb4"
+app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://2Ud5efr1TjUSbTP.root:FnXyGUHRSrF4BsT2@gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/test?charset=utf8mb4&ssl_ca=/etc/ssl/certs/ca-certificates.crt&ssl_verify_cert=true&ssl_verify_identity=true"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = True
 app.config['PAGE_SIZE'] = 3
 
